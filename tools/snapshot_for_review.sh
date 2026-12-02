@@ -11,7 +11,7 @@ git clone -q --no-hardlinks "$ROOT" "$DEST"
 cd "$DEST"
 git rev-parse --short HEAD > /tmp/.snapshot_hash
 # review pages carry scores and earlier reviews; reviewers read the Markdown reviews instead
-rm -f SCORES.md reviews/scores.json reviews/iter_*/SCORECARD.md site/review.html site/v1-review.html
+rm -f SCORES.md reviews/scores.json reviews/iter_*/SCORECARD.md reviews/iter_*/SELF_REVIEW.md site/review.html site/v1-review.html
 # strip rubric tables from earlier reviews (keep the prose)
 for f in reviews/iter_*/0*.md; do
   [ -f "$f" ] || continue
@@ -19,6 +19,7 @@ for f in reviews/iter_*/0*.md; do
 import re, sys
 p = sys.argv[1]; t = open(p).read()
 t = re.split(r"^## (Rubric scores|Final score vector)", t, flags=re.M)[0].rstrip() + "\n"
+t = "\n".join(l for l in t.splitlines() if "roll-up" not in l.lower()) + "\n"  # prose that quotes the score
 open(p, "w").write(t)
 EOF
 done
