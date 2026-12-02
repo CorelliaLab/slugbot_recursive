@@ -41,11 +41,15 @@ if (process.argv[2] === '--worker') {
       return [...grid, ...held];
     },
     // v4 full life cycle from starvation on a fixed 600 s horizon: main conditions at four sizes, ten seeds
-    cycle_outcomes: () => [20, 35, 50, 80].flatMap((n) => ['default', 'oraclepos', 'oracle', 'oracleslug', 'slowcomms', 'norelay', 'nomap'].flatMap((cond) => SEEDS.map((seed) => ['v4cycle', { n, seed, cond }]))),
+    cycle_outcomes: () => [20, 35, 50, 80].flatMap((n) => ['default', 'oraclepos', 'oracle', 'oracleslug', 'slowcomms', 'norelay', 'nomap', 'photo'].flatMap((cond) => SEEDS.map((seed) => ['v4cycle', { n, seed, cond }]))),
     // robustness of the life cycle: realistic pairing error, lossy messages, slower slug onset, unlimited light range (N = 20, 50; 20 seeds)
-    cycle_robust: () => [20, 50].flatMap((n) => ['default', 'pair1', 'pair2', 'pair5', 'lossy', 'settle30', 'nolightlimit', 'hearall', 'nolisten'].flatMap((cond) => SEEDS20.map((seed) => ['v4cycle', { n, seed, cond }]))),
+    cycle_robust: () => [20, 50].flatMap((n) => ['default', 'pair1', 'pair2', 'pair5', 'pair15', 'lossy', 'settle30', 'nolightlimit', 'hearall', 'nolisten', 'deafnb', 'bcast', 'hz1', 'hz1t8', 'yb15', 'yb30', 'lampnoisy'].flatMap((cond) => SEEDS20.map((seed) => ['v4cycle', { n, seed, cond }]))),
+    // iteration 02: mechanism (entry lifetime, oracles that separate freshness, contact and membership memory) and biology (refractory, food at start)
+    cycle_mech: () => [20, 35, 50, 80].flatMap((n) => ['ttl1', 'ttl2', 'ttl8', 'oracleposf', 'oracleposc', 'oraclewin', 'refr0', 'refr1', 'food'].flatMap((cond) => SEEDS.map((seed) => ['v4cycle', { n, seed, cond }]))),
+    // iteration 02: dim lamp, no bearing (see experiments/PREREG_iter02.md)
+    cycle_dim: () => [20, 50].flatMap((n) => ['dim', 'dimnofit', 'dimphoto', 'dimnomap', 'dimw', 'dimwphoto'].flatMap((cond) => SEEDS.map((seed) => ['v4cycle', { n, seed, cond }]))),
   };
-  const alias = { slug: 'slug_vs_lag', slug4: 'slug_maps_vs_oracle', maps: 'maps_vs_comms', scaling: 'scaling', cycle: 'cycle_outcomes', robust: 'cycle_robust' };
+  const alias = { slug: 'slug_vs_lag', slug4: 'slug_maps_vs_oracle', maps: 'maps_vs_comms', scaling: 'scaling', cycle: 'cycle_outcomes', robust: 'cycle_robust', mech: 'cycle_mech', dim: 'cycle_dim' };
   const todo = which === 'all' ? Object.keys(sweeps) : [alias[which] || which];
 
   for (const name of todo) {

@@ -131,6 +131,21 @@ export const CONDS = {
   default: {}, oracle: {}, oracleslug: {}, oraclepos: {}, slowcomms: { mhz: 0.5 }, lossy: { loss: 60 }, norelay: { relay: 0 }, nomap: { nomap: 1 },
   pair1: { pairerr: 1 }, pair2: { pairerr: 2 }, pair5: { pairerr: 5 },
   settle30: { settleT: 30 }, nolightlimit: { lrange: 1e9 }, hearall: { deaf: 0 }, nolisten: { listen: 0 },
+  // iteration 02. Baseline: no relay, every robot heads for the lamp on its own sensor (maps still decide slug onset and culmination)
+  photo: { photo: 1, relay: 0 },
+  // dim lamp (lmode 1): one photodiode per robot, no bearing, shallow 8-level gradient, per-robot drifting offset.
+  // dim: own maps + plane fit of the light levels across the map; dimnofit: own maps, no fit; dimphoto: lone run-and-tumble; dimnomap: touch only.
+  // dimw*: the same with white noise instead of a drifting offset (a lone robot can average it away).
+  dim: { lmode: 1, gfit: 1, siteI: 1 }, dimnofit: { lmode: 1, siteI: 1 }, dimphoto: { lmode: 1, photo: 1, relay: 0, siteI: 1 }, dimnomap: { lmode: 1, nomap: 1, siteI: 1 },
+  dimw: { lmode: 1, gfit: 1, siteI: 1, lsd: 0, lw: 0.1 }, dimwphoto: { lmode: 1, photo: 1, relay: 0, siteI: 1, lsd: 0, lw: 0.1 },
+  // radio budgets: broadcast of not-yet-sent entries at 1 Hz with 8 s lifetimes; unicast at 1 Hz
+  bcast: { bcast: 1, mhz: 1, ttl: 8 }, hz1: { mhz: 1 }, hz1t8: { mhz: 1, ttl: 8 },
+  // mechanism: entry lifetime alone, and oracles that separate freshness, current contact and membership memory
+  ttl1: { ttl: 1 }, ttl2: { ttl: 2 }, ttl8: { ttl: 8 }, oracleposf: {}, oracleposc: {}, oraclewin: {},
+  // biology: refractory period, and starting with food
+  refr0: { refr: 0 }, refr1: { refr: 1 }, food: { food0: 3 },
+  // hardware stress: compass bias, neighbours' motors deafen, short noisy lamp, high pairing error
+  yb15: { yb0: 15 }, yb30: { yb0: 30 }, deafnb: { deafnb: 1 }, lampnoisy: { lrange: 30, ln: 30 }, pair15: { pairerr: 15 },
 };
 export function v4cycle({ n, seed, cond, over: extra = {}, T = 600 }) {
   const sim = loadSim('v4-relay-cycle.html', { seed });
@@ -139,6 +154,9 @@ export function v4cycle({ n, seed, cond, over: extra = {}, T = 600 }) {
   if (cond === 'oracle') sim.opt.oracle = true;
   if (cond === 'oracleslug') sim.opt.oracle = 'slug';
   if (cond === 'oraclepos') sim.opt.oracle = 'pos';
+  if (cond === 'oracleposf') sim.opt.oracle = 'posf';
+  if (cond === 'oracleposc') sim.opt.oracle = 'posc';
+  if (cond === 'oraclewin') sim.opt.oracle = 'win';
   const L = sim.env.lamp, marks = {}; let maxGrow = 0, maxSlugs = 0, slugCom0 = null, arrival = null, frontDist = null, growCount = 0, jumps = 0;
   const everSlug = new Set(), everGrow = new Set(), prev = sim.U.map((u) => [u.m.cycle, u.m.stage]);
   const comps = (sel) => { // bodies among the selected robots: linked by gaps under one robot-width (4 r centre to centre)
@@ -172,7 +190,7 @@ export function v4cycle({ n, seed, cond, over: extra = {}, T = 600 }) {
   return {
     n, seed, cond, T, tPace: marks.pace ?? null, tSlug: marks.slug ?? null, tGrow: marks.grow ?? null, tSpore: marks.spore ?? null,
     arrival, frontDist, arrived, bodySize: growCount, bodyFrac: growCount / n, maxGrowFrac: maxGrow, culminatedFrac, maxSlugs, joinedFrac,
-    retention: everSlug.size ? everGrow.size / everSlug.size : 0, migSpeed, jumps, blockedJumps: sim.U.reduce((a, u) => a + (u.m.blocked || 0), 0),
+    retention: everSlug.size ? everGrow.size / everSlug.size : 0, bytesPerS: sim.U.reduce((a, u) => a + u.m.bytes, 0) / n / T, migSpeed, jumps, blockedJumps: sim.U.reduce((a, u) => a + (u.m.blocked || 0), 0),
     success: !!(arrived && culminatedFrac >= 0.5),
   };
 }

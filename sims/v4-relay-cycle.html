@@ -134,12 +134,12 @@ function init(id,P){
   map:new Map([[id,[0,0]]]),en:1,erel:[0,0],esite:null,maxSk:5,
   ref:0,fireAt:-1,pt:0,heard:-99,duty:0,dorm:false,pace:false,bear:null,cand:null,chemo:0,rot:0,flash:-9,enMax:1,enT:0,
   ds:Math.random()<.5?1:-1,lost:0,hd:null,light:null,rh:null,slugT:0,st:0,n:0,dn:0,fw:0,dnb:0,m:0,
-  gT:0,gp:0,role:'',sT:0,free:0,odo:[0,0],sC:[0,0],stT:0,atSite:false,bytes:0}
+  gT:0,gp:0,role:'',sT:0,free:0,odo:[0,0],sC:[0,0],stT:0,atSite:false,bytes:0,Iav:null,grad:null,sent:new Map(),runT:0,Ib:null}
 }
 
 function setStage(m,cy,s,P){
  m.cycle=cy;m.stage=s;m.sk=cy*5+s;
- if(s===0){m.db.clear();m.map=new Map([[m.id,[0,0]]]);m.en=1;m.erel=[0,0];m.esite=null;m.maxSk=m.sk;m.bear=null;m.cand=null;m.chemo=0;m.rot=0;m.pace=false;m.fireAt=-1}
+ if(s===0){m.db.clear();m.sent.clear();m.grad=null;m.map=new Map([[m.id,[0,0]]]);m.en=1;m.erel=[0,0];m.esite=null;m.maxSk=m.sk;m.bear=null;m.cand=null;m.chemo=0;m.rot=0;m.pace=false;m.fireAt=-1}
  if(s===1){m.pt=P.pace*(2+4*Math.random());m.enMax=m.en;m.enT=m.lt;m.bear=null;m.cand=null}
  if(s===2){const ra=Math.random()*TAU;m.rh=[Math.cos(ra),Math.sin(ra)];m.ds=Math.random()<.5?1:-1;m.lost=0;m.st=0;m.slugT=0;m.fireAt=-1;m.chemo=0;m.rot=0;m.pace=false}
  if(s===3){m.gT=0;m.gp=0}
@@ -153,9 +153,9 @@ function setStage(m,cy,s,P){
 // Rebuild this robot's private map from the entries it holds (ages on its own clock).
 function computeMap(m,P){
  const LINK=2+P.skin/2,adj=new Map(),add=(a,b,vx,vy)=>{let l=adj.get(a);if(!l)adj.set(a,l=[]);l.push([b,vx,vy])};
- let mx=m.sk;const sites=[];
+ let mx=m.sk;const sites=[],lv=[];
  for(const [id,d] of m.db){const age=d.a0+m.lt-d.rt;if(age>P.ttl*3){m.db.delete(id);continue}if(age>P.ttl)continue;
-  const e=d.e;if(e.sk>mx)mx=e.sk;if(e.site)sites.push(id);
+  const e=d.e;if(e.sk>mx)mx=e.sk;if(e.site)sites.push(id);if(e.I!=null)lv.push([id,e.I]);
   for(const [b,ang] of e.links){const vx=LINK*Math.cos(ang),vy=LINK*Math.sin(ang);add(id,b,vx,vy);add(b,id,-vx,-vy)}}
  const pos=new Map([[m.id,[0,0]]]),q=[m.id];
  while(q.length){const a=q.shift(),pa=pos.get(a);for(const [b,vx,vy] of adj.get(a)||[])if(!pos.has(b)){pos.set(b,[pa[0]+vx,pa[1]+vy]);q.push(b)}}
@@ -163,6 +163,10 @@ function computeMap(m,P){
  let cx=0,cy=0;for(const p of pos.values()){cx+=p[0];cy+=p[1]}
  m.map=pos;m.en=pos.size;m.erel=[cx/pos.size,cy/pos.size];m.maxSk=mx;
  if(m.en>m.enMax+1){m.enMax=m.en;m.enT=m.lt}
+ // collective light sensing: fit a plane to the light levels the map's robots report, at their map positions
+ m.grad=null;if(P.gfit){let k=0,sx=0,sy=0,sI=0;const pts=[];for(const [id,I] of lv){const p=pos.get(id);if(p){pts.push([p[0],p[1],I]);sx+=p[0];sy+=p[1];sI+=I;k++}}
+  if(k>=P.nmin){sx/=k;sy/=k;sI/=k;let xx=0,xy=0,yy=0,xI=0,yI=0;for(const [x,y,I] of pts){const a=x-sx,b=y-sy,c=I-sI;xx+=a*a;xy+=a*b;yy+=b*b;xI+=a*c;yI+=b*c}
+   const det=xx*yy-xy*xy;if(det>1e-9){const bx=(yy*xI-xy*yI)/det,by=(xx*yI-xy*xI)/det,bl=Math.hypot(bx,by);if(bl>0)m.grad=[bx/bl,by/bl]}}}
  m.esite=null;m.esh=0;let bd=1e9;for(const id of sites){const p=pos.get(id);if(p){m.esh+=1/pos.size;const d=Math.hypot(p[0]-m.erel[0],p[1]-m.erel[1]);if(d<bd){bd=d;m.esite=p}}}
 }
 
@@ -197,13 +201,16 @@ function step(m,obs,P){
  // receive entries
  for(const [id,e,a] of obs.inbox){const o=m.db.get(id);if(!o||e.seq>o.e.seq)m.db.set(id,{e,a0:a,rt:m.lt})}
  // own entry
- m.light=obs.light?[Math.cos(obs.light.dir),Math.sin(obs.light.dir)]:null;m.atSite=!!obs.light&&obs.light.I>=P.siteI;
+ m.light=obs.light&&obs.light.dir!==null?[Math.cos(obs.light.dir),Math.sin(obs.light.dir)]:null;m.atSite=!!obs.light&&obs.light.I>=P.siteI;
+ if(obs.light){const I=obs.light.I;m.Iav=m.Iav===null?I:m.Iav+(I-m.Iav)*Math.min(1,dt/2)}else m.Iav=null; // light level, averaged over ~2 s
  const key=obs.contacts.map(c=>c.id).sort((a,b)=>a-b).join(',')+'|'+m.sk+'|'+m.atSite;
- if(key!==m.nkey||m.lt-m.ownT>1){m.nkey=key;m.ownT=m.lt;
-  m.db.set(m.id,{e:{id:m.id,seq:++m.seq,sk:m.sk,site:m.atSite,links:obs.contacts.map(c=>[c.id,wrap(obs.heading+c.k*SEC)])},a0:0,rt:m.lt})}
+ if(key!==m.nkey||m.lt-m.ownT>(P.bcast?P.ttl/2:1)){m.nkey=key;m.ownT=m.lt;
+  m.db.set(m.id,{e:{id:m.id,seq:++m.seq,sk:m.sk,site:m.atSite,I:m.Iav===null?null:Math.round(m.Iav*32)/32,links:obs.contacts.map(c=>[c.id,wrap(obs.heading+c.k*SEC)])},a0:0,rt:m.lt})}
  // gossip: offer every fresh entry to whoever is touching (the world delivers it, or drops it)
  let out=null;m.mt-=dt;
- if(m.mt<=0){m.mt+=1/P.mhz;if(n>0){out=[];for(const [id,d] of m.db){const a=d.a0+m.lt-d.rt;if(a<=P.ttl){out.push([id,d.e,a]);m.bytes+=n*(6+3*d.e.links.length)}}}}
+ if(m.mt<=0){m.mt+=1/P.mhz;if(n>0){out=[];
+  if(P.bcast){for(const [id,d] of m.db){const a=d.a0+m.lt-d.rt;if(a<=P.ttl&&m.sent.get(id)!==d.e.seq){m.sent.set(id,d.e.seq);out.push([id,d.e,a]);m.bytes+=7+3*d.e.links.length}}if(!out.length)out=null} // one broadcast frame, only entries not yet sent; heard by every robot that senses touching this one
+  else for(const [id,d] of m.db){const a=d.a0+m.lt-d.rt;if(a<=P.ttl){out.push([id,d.e,a]);m.bytes+=n*(6+3*d.e.links.length)}}}}
  // map and stage rumors
  m.mapT-=dt;if(m.mapT<=0){m.mapT+=1/P.maphz;computeMap(m,P);const rc=Math.floor(m.maxSk/5),rs=m.maxSk%5;if(m.maxSk>m.sk&&rs>=2){if(rc===m.cycle||m.stage<=1)setStage(m,rc,rs,P);else m.blocked=(m.blocked||0)+1}} // v2 let a mid-slug robot jump to a later cycle here; now counted and refused
 
@@ -237,7 +244,12 @@ function step(m,obs,P){
    // `chemo` seconds, then holds still until the next wave; one with nothing to follow searches in bursts.
    if(m.chemo>0)m.chemo-=dt;
    m.duty=(m.duty||0)+dt;const burst=!P.listen||(m.duty%(P.wmove+P.wlisten))<P.wmove;
-   if(m.rot>0){m.rot-=P.rotw*DEG*dt;m.mode='listen';r=[0,0,0,P.rotw*DEG]}
+   if(P.photo&&m.Iav!==null){m.mode='stream'; // ablation: no relay, each robot heads for the light on its own sensor
+    if(!m.light){m.runT+=dt;if(m.Ib===null||m.Iav>m.Ib)m.Ib=m.Iav; // no bearing: run and tumble on the averaged light level
+     if((m.runT>3&&m.Iav<m.Ib-0.02)||m.runT>15){m.wa=Math.random()*TAU;m.runT=0;m.Ib=m.Iav}}
+    const gx=m.light?m.light[0]:Math.cos(m.wa),gy=m.light?m.light[1]:Math.sin(m.wa),[tx,ty]=touchVec(obs),tl=Math.hypot(tx,ty);
+    r=(m.atSite&&!m.light)||(n>0&&gap<P.gap)?[0,0,0,0]:[gx-(m.light?0:(tl>0?tx/tl:0)),gy-(m.light?0:(tl>0?ty/tl:0)),n>0?P.v*0.6:P.v,0]}
+   else if(m.rot>0){m.rot-=P.rotw*DEG*dt;m.mode='listen';r=[0,0,0,P.rotw*DEG]}
    else if(m.pace){r=[0,0,0,0]}
    else if(m.bear!==null&&(m.chemo>0||!P.listen)){m.mode='stream';r=(n>0&&gap<P.gap)?[0,0,0,0]:[bx,by,n>0?P.v*0.6:P.v,0]}
    else if(m.bear!==null&&m.lt-m.heard<2*P.pace){m.mode='listen';r=[0,0,0,0]}   // between waves: stop and listen
@@ -249,7 +261,7 @@ function step(m,obs,P){
   m.slugT+=dt;
   if(m.slugT>P.slugmax||((obs.oracle?obs.oracle.n:m.en)<=1&&act===0&&m.lost>3)){setStage(m,m.cycle+1,0,P);r=wander(m,obs,dt,P)}
   else{
-   const g0=m.light||m.hd||m.rh,gx=g0[0],gy=g0[1];
+   const g0=m.light||(P.gfit&&m.grad)||m.hd||m.rh,gx=g0[0],gy=g0[1];
    const a=Math.min(1,dt/P.htau);m.hd=m.hd?[m.hd[0]*(1-a)+gx*a,m.hd[1]*(1-a)+gy*a]:[gx,gy];const hl=Math.hypot(m.hd[0],m.hd[1])||1;m.hd=[m.hd[0]/hl,m.hd[1]/hl];
    let C=obs.oracle?obs.oracle.com:m.erel,cnt=obs.oracle?obs.oracle.n:m.en;
    if(P.nomap&&!obs.oracle){const [tx,ty]=touchVec(obs),tl=Math.hypot(tx,ty);C=tl>0?[2*tx/tl,2*ty/tl]:[0,0];cnt=Math.max(1,n+1)} // ablation: steer on touch alone, no map
@@ -286,7 +298,7 @@ const R=1,TAU=Math.PI*2,SEC=Math.PI/4,DEG=Math.PI/180,FR=2.5;
 const P={n:50,food0:3,wv:0.7,smell:6,h0:10,hcomp:25,eat:1,regrow:60,
  relay:1,hear:15,bnoise:10,delay:0.3,refr:4,pace:6,chemo:4,resolve:45,rotw:60,nmin:8,settleT:10,
  mhz:5,loss:10,ttl:4,drift:0.5,maphz:4,sweeps:4,clk:1,pairerr:0,skin:0.08,tnoise:0.05,tthr:0.1,odo:3,ln:10,lrange:60,yb0:5,
- aspect:1.6,siteR:5,siteI:0.5,arrive:4,siteShare:0.2,grow:6,stalk:20,stalkT:20,spread:12,slugmax:300,nomap:0,listen:1,wmove:2,wlisten:1.5,deaf:0.3,htau:2,speed:3,
+ aspect:1.6,siteR:5,siteI:0.5,arrive:4,siteShare:0.2,grow:6,stalk:20,stalkT:20,spread:12,slugmax:300,nomap:0,photo:0,bcast:0,gfit:0,lmode:0,lsd:0.1,ltau:20,lw:0,deafnb:0,listen:1,wmove:2,wlisten:1.5,deaf:0.3,htau:2,speed:3,
  v:1.6,coh:0.35,mmax:4,d1:1,dbrk:2.5,kdef:0.4,leash:0.4,asym:2,tail:5,lag:0.85,settle:3,gap:3,front:0.72,push:0.5,brake:0.25,noise:0.04};
 const defs=[
  ['n','Robots',10,120,1,'Changing this restarts.',1],
@@ -345,7 +357,7 @@ document.getElementById('legend').innerHTML=Object.keys(LED).map(k=>`<span><i cl
 document.getElementById('stages').innerHTML=STG.map((s,i)=>`<div class="stg" id="sg${i}" style="--c:${LED[s[2]]}"><b><i class="sw"></i>${i+1}. ${s[1]}</b><span class="lbl">${s[3]}</span></div>`).join('');
 
 let BRAIN=makeBrain();
-const BRAIN_P=['arrive','asym','chemo','coh','d1','dbrk','delay','front','gap','grow','h0','hcomp','htau','kdef','lag','leash','maphz','mhz','mmax','nmin','odo','pace','push','refr','relay','resolve','rotw','settle','settleT','siteI','skin','slugmax','spread','stalk','stalkT','sweeps','tail','ttl','v','wv','nomap','listen','wmove','wlisten','siteShare'];
+const BRAIN_P=['arrive','asym','chemo','coh','d1','dbrk','delay','front','gap','grow','h0','hcomp','htau','kdef','lag','leash','maphz','mhz','mmax','nmin','odo','pace','push','refr','relay','resolve','rotw','settle','settleT','siteI','skin','slugmax','spread','stalk','stalkT','sweeps','tail','ttl','v','wv','nomap','listen','wmove','wlisten','siteShare','photo','bcast','gfit'];
 let U=[],AW=72,AH=60,t=0,env={foods:[],lamp:{x:0,y:0},empty:0},sel=-1,trueComp=[],clicks=[];
 const opt={run:true,oracle:false,sound:true,rings:false};
 const gauss=()=>{let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(TAU*v)};
@@ -358,7 +370,7 @@ function build(){
  const asp=P.aspect,area=P.n*90; // fixed arena shape, so a run does not depend on the browser window
  AW=Math.sqrt(area*asp);AH=area/AW;U=[];BRAIN=BRAIN||makeBrain();
  for(let i=0;i<P.n;i++){let x,y,ok,k=0;do{x=rnd(-AW/2+2,AW/2-2);y=rnd(-AH/2+2,AH/2-2);ok=U.every(u=>Math.hypot(u.x-x,u.y-y)>3)}while(!ok&&++k<50);
-  U.push({id:i,x,y,th:rnd(-Math.PI,Math.PI),yb:gauss()*P.yb0*DEG,pair:new Map(),cids:[],skew:(Math.random()*2-1)*P.clk/100,v:0,f:new Float32Array(8),nb:[],nbk:[],inbox:[],m:BRAIN.init(i,P)})}
+  U.push({id:i,x,y,th:rnd(-Math.PI,Math.PI),yb:gauss()*P.yb0*DEG,lo:P.lmode===1?gauss()*P.lsd:0,win:new Map(),pair:new Map(),cids:[],skew:(Math.random()*2-1)*P.clk/100,v:0,f:new Float32Array(8),nb:[],nbk:[],inbox:[],m:BRAIN.init(i,P)})}
  env={foods:spawnFoods(P.food0),lamp:{x:AW/2-Math.min(6,AW*0.12),y:0},empty:0};t=0;sel=-1;clicks=[];
 }
 function trueCom(f){let x=0,y=0,k=0;for(const u of U)if(f(u)){x+=u.x;y+=u.y;k++}return k?{x:x/k,y:y/k,k}:null}
@@ -375,11 +387,16 @@ function observe(u,dt,memC){
   contacts.push({id,k})}
  for(const j of u.pair.keys())if(!u.nb.includes(j))u.pair.delete(j);
  u.cids=contacts.map(c=>c.id);
- let pulse=null,bd=(P.deaf>0&&u.v>P.deaf)?0:P.hear;for(const c of clicks){ // deaf while driving faster than `deaf`
+ let pulse=null,bd=(P.deaf>0&&(u.v>P.deaf||(P.deafnb&&u.nb.some(j=>U[j].v>P.deaf))))?0:P.hear; /* deafnb: a touching neighbour driving also deafens */for(const c of clicks){ // deaf while driving faster than `deaf`
  if(c===u)continue;const d=Math.hypot(c.x-u.x,c.y-u.y);if(d<bd){bd=d;const b=Math.atan2(c.y-u.y,c.x-u.x)+u.yb+gauss()*P.bnoise*DEG;pulse=[wrap(b),wrap(Math.PI+2*h-b)]}}
  let here=false,smell=null,fd=1e9;for(const F of env.foods){const d=Math.hypot(F.x-u.x,F.y-u.y);if(d<FR+R+0.3)here=true;if(d<FR+P.smell&&d<fd){fd=d;smell=wrap(Math.atan2(F.y-u.y,F.x-u.x)+u.yb+gauss()*15*DEG)}}
  const L=env.lamp,ld=Math.hypot(L.x-u.x,L.y-u.y); // range-limited, saturating, 8-level quantized intensity: no usable range estimate beyond the lit disc
- const light=ld>P.lrange?null:{dir:wrap(Math.atan2(L.y-u.y,L.x-u.x)+u.yb+gauss()*P.ln*DEG),I:Math.round(Math.min(1,Math.max(0,(1/(1+(ld/P.siteR)**4))*(1+gauss()*0.03)))*8)/8};
+ // lmode 1 (dim lamp): a single photodiode, no bearing; saturates inside the lit disc, otherwise a shallow 8-level gradient
+ // across the arena plus a per-robot offset that drifts (time constant ltau) and optional white noise lw
+ if(P.lmode===1){u.lo+=-u.lo*dt/P.ltau+P.lsd*Math.sqrt(2*dt/P.ltau)*gauss();
+  const I=ld<P.siteR?1:Math.round(Math.max(0,Math.min(0.75,0.75*(1-ld/AW)+u.lo+gauss()*P.lw))*8)/8;
+  var lightD={dir:null,I}}
+ const light=P.lmode===1?lightD:ld>P.lrange?null:{dir:wrap(Math.atan2(L.y-u.y,L.x-u.x)+u.yb+gauss()*P.ln*DEG),I:Math.round(Math.min(1,Math.max(0,(1/(1+(ld/P.siteR)**4))*(1+gauss()*0.03)))*8)/8};
  const o={dt:dt*(1+u.skew),touch,contacts,heading:h,inbox:u.inbox,pulse,food:{here,smell},light};
  if(opt.oracle&&memC&&(u.m.stage===2)){const [cx,cy]=rot(memC.x-u.x,memC.y-u.y,u.yb);o.oracle={com:[cx,cy],n:memC.k,site:Math.hypot(memC.x-L.x,memC.y-L.y)}}
  return o}
@@ -397,7 +414,14 @@ function step(dt){
  // default oracle: the true COM and size of the touching component (any stage) a robot belongs to, i.e. the set its map estimates.
  // opt.oracle==='slug' is the v2 oracle: only slug-stage robots linked by gaps under one robot-width.
  // opt.oracle==='pos': the true COM of exactly the robots in the robot's own map (membership from the map, positions exact).
- let memC=null;if(opt.oracle==='pos'){memC=new Map();U.forEach((u,i)=>{if(u.m.stage!==2)return;let x=0,y=0,k=0;for(const id of u.m.map.keys()){const o=U[id];if(o){x+=o.x;y+=o.y;k++}}if(k)memC.set(i,{x:x/k,y:y/k,k})})}
+ let memC=null;
+ // 'posf': like 'pos' but refreshed only when maps are (maphz), so freshness matches; 'posc': only map members still in the robot's touching component;
+ // 'win': true touching-component members seen within the last ttl seconds (membership memory without the map)
+ if(opt.oracle==='posf'){memC=new Map();const fresh=(t%(1/P.maphz))<dt;U.forEach((u,i)=>{if(u.m.stage!==2){u.pc=null;return}if(fresh||!u.pc){let x=0,y=0,k=0;for(const id of u.m.map.keys()){const o=U[id];if(o){x+=o.x;y+=o.y;k++}}u.pc=k?{x:x/k,y:y/k,k}:null}if(u.pc)memC.set(i,u.pc)})}
+ else if(opt.oracle==='posc'){memC=new Map();const cc=components();U.forEach((u,i)=>{if(u.m.stage!==2)return;let x=0,y=0,k=0,K=0;for(const id of u.m.map.keys()){const o=U[id];if(!o)continue;K++;if(cc.c[id]!==cc.c[i])continue;x+=o.x;y+=o.y;k++}if(k)memC.set(i,{x:x/k,y:y/k,k:K})})}
+ else if(opt.oracle==='win'){memC=new Map();const cc=components(),by=new Map();U.forEach((u,i)=>{let l=by.get(cc.c[i]);if(!l)by.set(cc.c[i],l=[]);l.push(i)});
+  U.forEach((u,i)=>{for(const j of by.get(cc.c[i]))u.win.set(j,t);if(u.m.stage!==2)return;let x=0,y=0,k=0;for(const [j,tt] of u.win){if(t-tt>P.ttl){u.win.delete(j);continue}x+=U[j].x;y+=U[j].y;k++}if(k)memC.set(i,{x:x/k,y:y/k,k})})}
+ else if(opt.oracle==='pos'){memC=new Map();U.forEach((u,i)=>{if(u.m.stage!==2)return;let x=0,y=0,k=0;for(const id of u.m.map.keys()){const o=U[id];if(o){x+=o.x;y+=o.y;k++}}if(k)memC.set(i,{x:x/k,y:y/k,k})})}
  else if(opt.oracle&&opt.oracle!=='slug'){memC=new Map();const cc=components();const acc=new Map();U.forEach((u,i)=>{const k=cc.c[i];let a=acc.get(k);if(!a)acc.set(k,a={x:0,y:0,k:0});a.x+=u.x;a.y+=u.y;a.k++});
   U.forEach((u,i)=>{if(u.m.stage===2){const a=acc.get(cc.c[i]);memC.set(i,{x:a.x/a.k,y:a.y/a.k,k:a.k})}})}
  else if(opt.oracle){memC=new Map();const idx=U.map((u,i)=>u.m.stage===2&&u.m.st!==4?i:-1).filter(i=>i>=0),set=new Set(idx),seen=new Set();
@@ -409,7 +433,8 @@ function step(dt){
   if(a.click)fired.push(u);if(a.out)outs.push([u,a.out]);
   const [wx,wy]=rot(a.vx,a.vy,-u.yb);u.th=wrap(u.th+a.w*dt);u.x+=wx*dt;u.y+=wy*dt;u.v=Math.hypot(wx,wy)+Math.abs(a.w)*0.01;
   const nz=P.noise*Math.sqrt(dt)*3;u.x+=gauss()*nz;u.y+=gauss()*nz}
- for(const [u,out] of outs)for(const id of new Set(u.cids)){if(Math.random()*100<P.loss)continue;U[id].inbox.push(...out.map(e=>[e[0],JSON.parse(JSON.stringify(e[1])),e[2]]))} // sent only to sensed contacts, addressed by the ID pairing reported; deep-copied
+ if(P.bcast){for(const [u,out] of outs)for(const v of U){if(v===u||!v.cids.includes(u.id)||Math.random()*100<P.loss)continue;v.inbox.push(...out.map(e=>[e[0],JSON.parse(JSON.stringify(e[1])),e[2]]))}} // broadcast: kept only by robots that sense touching the sender and paired its ID
+ else for(const [u,out] of outs)for(const id of new Set(u.cids)){if(Math.random()*100<P.loss)continue;U[id].inbox.push(...out.map(e=>[e[0],JSON.parse(JSON.stringify(e[1])),e[2]]))} // sent only to sensed contacts, addressed by the ID pairing reported; deep-copied
  clicks=fired;for(const c of fired)c.lastClick=t;
  // food is eaten; it regrows some time after the last patch is gone
  for(const F of env.foods)for(const u of U)if(u.m.mode==='eat'&&Math.hypot(F.x-u.x,F.y-u.y)<FR+R+0.3)F.amt-=dt;

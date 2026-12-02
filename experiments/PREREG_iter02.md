@@ -1,0 +1,14 @@
+# Pre-registration, iteration 02 (written before the sweeps below were run)
+
+Written 2026-12-02, after the iteration 01 review and before running `cycle_dim`, `cycle_mech`, the new `cycle_robust` rows or the `photo` rows of `cycle_outcomes`. Disclosure: before writing this we ran four single-seed probes of the dim lamp at N = 50 (seeds 11 and 22, offset s.d. 0.1 and 0.3) to check that the mode works. In those probes the lone run-and-tumble robots culminated as many or more robots than the slug. We did not change the design after seeing them.
+
+## Primary endpoint
+Culminated share (robots that ever reached culmination / N) at 600 s, paired by (N, seed). Success (front within 5 r and culminated share ≥ 0.5) is secondary.
+
+## Hypotheses and what we will say for each outcome
+1. **Lone phototaxis (`photo`) vs own maps (`default`), bright lamp with bearing, N = 20, 35, 50, 80.** Reviewer 2's probe predicts photo > default. If the paired CI of the difference is above 0, the paper says the open-lamp benchmark does not need the collective.
+2. **Dim lamp (`cycle_dim`, N = 20 and 50, 10 seeds).** One photodiode per robot, no bearing, 8-level gradient across the arena, per-robot offset drifting with s.d. 0.1 and a 20 s time constant. H2a: `dim` (own maps + plane fit across the map) > `dimnofit` (own maps, no fit), i.e. the slug uses collective sensing. H2b: `dim` > `dimphoto` (lone run-and-tumble). The probes above make H2b doubtful; if it fails we report that a lone robot also solves the dim lamp, and that the collective's advantage, if any, is not shown by this benchmark. `dimw`/`dimwphoto` (white noise, which a lone robot can average away) are a sensitivity check, expected to favour the lone robot.
+3. **Broadcast radio at 1 Hz, 8 s lifetimes (`bcast`), N = 20 and 50, 20 seeds.** Equivalence margin: ±10 points of culminated share (paired 90% CI inside ±10). If it holds, we say the headline carries over to a buildable budget within 10 points; otherwise we say the headline needs 5 Hz unicast.
+4. **Membership memory (`cycle_mech`).** If the "memory carries the body" explanation is right: `oraclewin` (true contact membership remembered for T s) ≥ `oracle` (no memory) by a clear margin; `oracleposc` (map members currently in contact) < `oraclepos`; and success falls as the entry lifetime shrinks (`ttl1` < `ttl2` < default). `oracleposf` tests freshness: if it matches `oraclepos`, freshness is not the reason the exact-position oracle differs from own maps.
+5. **Biology (`cycle_mech`).** The refractory period matters: `refr0` < default (the Naturalist's probe measured −20 to −25 points). `food` (start with food) is reported descriptively.
+6. **Tolerance claims.** Every row described as "tolerated" must have its paired 90% CI of culminated share inside ±10 points; otherwise we write "no detected effect" or report the loss.
