@@ -89,13 +89,13 @@ code{font-size:13px;color:var(--chalk)}
 <div class="tw"><table>
 <tr><th>Channel</th><th>What the robot gets</th><th>Imperfections modeled</th><th>Used in stage</th></tr>
 <tr><td>Touch (8 sectors)</td><td>Force per 45° body sector, from robots or walls</td><td>Thin skin (0.08 r), per-sector noise and a detection threshold</td><td>All</td></tr>
-<tr><td>Contact pairing</td><td>The ID of each robot pressing a sector</td><td>A fraction of IDs is wrong (pairing error)</td><td>Maps: aggregate onward</td></tr>
-<tr><td>Touch messages</td><td>Entries gossiped by touching robots</td><td>Loss, finite rate, entry lifetime on the robot's own clock</td><td>Maps, stage rumors</td></tr>
-<tr><td>Compass</td><td>Own heading</td><td>Random-walk drift</td><td>Maps, all steering</td></tr>
+<tr><td>Contact pairing</td><td>The ID of each robot pressing a sector</td><td>Paired once per contact and kept; a fraction of pairings name a wrong, nearby robot</td><td>Maps: aggregate onward</td></tr>
+<tr><td>Touch messages</td><td>Entries gossiped by touching robots</td><td>Sent only to sensed contacts, addressed by the paired ID; loss, finite rate, entry lifetime on the robot's own clock</td><td>Maps, stage rumors</td></tr>
+<tr><td>Compass</td><td>Own heading</td><td>Per-robot alignment error at power-up (5° s.d.) and random-walk drift</td><td>Maps, all steering</td></tr>
 <tr><td>Own clock</td><td>Elapsed time</td><td>Per-robot rate error</td><td>All timers, entry ages</td></tr>
-<tr><td>Two microphones</td><td>Bearing of the nearest click pulse, with front/back ambiguity</td><td>Bearing noise, limited range</td><td>Aggregate</td></tr>
+<tr><td>Two microphones</td><td>Bearing of the nearest click pulse, with front/back ambiguity</td><td>Bearing noise, 15 r range; deaf while driving faster than 0.3 r/s, so robots stop to listen</td><td>Aggregate</td></tr>
 <tr><td>Food sensor</td><td>On food (contact), and a direction to food within smell range</td><td>Direction noise</td><td>Feed</td></tr>
-<tr><td>Light sensor</td><td>Direction and intensity of the lamp (the dispersal site)</td><td>Direction and intensity noise</td><td>Slug, culminate</td></tr>
+<tr><td>Light sensor</td><td>Direction and intensity of the lamp (the dispersal site)</td><td>Detected only within 60 r; direction noise; intensity saturates and is quantized to 8 levels</td><td>Slug, culminate</td></tr>
 <tr><td>Wheel odometry</td><td>Its own commanded motion, integrated</td><td>Encoder noise; shoves are invisible</td><td>Spore</td></tr>
 <tr><td>Oracle (off by default)</td><td>True slug COM, size and distance to the site</td><td>None; for comparison only</td><td>Slug</td></tr>
 </table></div>
@@ -105,12 +105,12 @@ code{font-size:13px;color:var(--chalk)}
 <ol>
 <li><b>Feed.</b> Wander, steer to food it can smell, and eat while on it. Hunger resets while eating and rises otherwise.</li>
 <li><b>Starve and relay.</b> Past the hunger threshold a robot becomes <i>competent</i>. If it hears a click while not refractory, it clicks once after a short delay, then ignores clicks for the refractory period. So pulses travel outward as waves and cannot travel back. A competent robot that hears nothing for a while fires on its own and becomes a pacemaker; hearing a wave resets that timer, so the first pacemaker entrains the rest.</li>
-<li><b>Stream.</b> After each pulse a robot moves toward the click it heard, which comes from the robot upstream of it. Two microphones cannot tell front from back, so a robot with no earlier bearing turns 45° and uses the next pulse to pick the side. Robots fall in behind each other and stream into a mound.</li>
+<li><b>Stream.</b> After each pulse a robot moves toward the click it heard, which comes from the robot upstream of it. Two microphones cannot tell front from back, so a robot with no earlier bearing turns 45° and uses the next pulse to pick the side. Robots fall in behind each other and stream into a mound. Microphones are deaf while a robot drives, so after each move it stops and listens for the next wave.</li>
 <li><b>Maps.</b> As in v3: each robot publishes its contact list (IDs per sector, compass bearings), touching robots gossip entries, and each robot lays out the blob from its own copy.</li>
 <li><b>Slug, without knowing N.</b> A robot in the mound turns slug when its own map holds at least <i>minimum mound</i> robots and has stopped growing for the <i>settle time</i>. The stage spreads by rumor.</li>
 <li><b>Migrate to the light.</b> The v1 teardrop rules, with the COM from the robot's own map and the head direction from its own light sensor.</li>
-<li><b>Culminate.</b> A robot inside the bright spot flags itself in its entry. When a robot's map puts such a robot within the arrival distance of its COM, it holds still and fades its LED.</li>
-<li><b>Stalk and spores.</b> Robots that see themselves in the front share of their own map become the stalk: they stay put (white) for a while, as a landmark. The rest flash and drive away from the COM they remember, by odometry, then feed again.</li>
+<li><b>Culminate.</b> A robot inside the bright spot flags itself in its entry. When a fifth of the robots in a robot's own map are flagged, it holds still and fades its LED.</li>
+<li><b>Stalk and spores.</b> Robots that see themselves in the front share of their own map become the stalk: they stay put (white) for a while, as a landmark. The rest flash and drive away from the COM they remember, by odometry. Then both lie dormant until they sense food.</li>
 </ol>
 </div>
 
@@ -132,8 +132,8 @@ function init(id,P){
  return{id,lt:0,stage:0,cycle:1,sk:5,h:Math.random()*P.h0,mode:'wander',wa:Math.random()*TAU,
   db:new Map(),seq:0,nkey:'',ownT:-9,mt:Math.random()/P.mhz,mapT:Math.random()/P.maphz,
   map:new Map([[id,[0,0]]]),en:1,erel:[0,0],esite:null,maxSk:5,
-  ref:0,fireAt:-1,pt:0,pace:false,bear:null,cand:null,chemo:0,rot:0,flash:-9,enMax:1,enT:0,
-  ds:Math.random()<.5?1:-1,lost:0,hd:null,light:null,slugT:0,st:0,n:0,dn:0,fw:0,dnb:0,m:0,
+  ref:0,fireAt:-1,pt:0,heard:-99,duty:0,dorm:false,pace:false,bear:null,cand:null,chemo:0,rot:0,flash:-9,enMax:1,enT:0,
+  ds:Math.random()<.5?1:-1,lost:0,hd:null,light:null,rh:null,slugT:0,st:0,n:0,dn:0,fw:0,dnb:0,m:0,
   gT:0,gp:0,role:'',sT:0,free:0,odo:[0,0],sC:[0,0],stT:0,atSite:false,bytes:0}
 }
 
@@ -141,11 +141,11 @@ function setStage(m,cy,s,P){
  m.cycle=cy;m.stage=s;m.sk=cy*5+s;
  if(s===0){m.db.clear();m.map=new Map([[m.id,[0,0]]]);m.en=1;m.erel=[0,0];m.esite=null;m.maxSk=m.sk;m.bear=null;m.cand=null;m.chemo=0;m.rot=0;m.pace=false;m.fireAt=-1}
  if(s===1){m.pt=P.pace*(2+4*Math.random());m.enMax=m.en;m.enT=m.lt;m.bear=null;m.cand=null}
- if(s===2){m.ds=Math.random()<.5?1:-1;m.lost=0;m.st=0;m.slugT=0;m.fireAt=-1;m.chemo=0;m.rot=0;m.pace=false}
+ if(s===2){const ra=Math.random()*TAU;m.rh=[Math.cos(ra),Math.sin(ra)];m.ds=Math.random()<.5?1:-1;m.lost=0;m.st=0;m.slugT=0;m.fireAt=-1;m.chemo=0;m.rot=0;m.pace=false}
  if(s===3){m.gT=0;m.gp=0}
  if(s===4){m.sT=0;m.free=0;m.stT=0;m.sC=[m.odo[0]+m.erel[0],m.odo[1]+m.erel[1]];
   // stalk or spore: am I in the front share of my own map, along my head direction?
-  const hd=m.hd||m.light||[1,0];let ahead=0,k=0;const own=-(m.erel[0]*hd[0]+m.erel[1]*hd[1]);
+  const hd=m.hd||m.light||m.rh||[Math.cos(m.wa),Math.sin(m.wa)];let ahead=0,k=0;const own=-(m.erel[0]*hd[0]+m.erel[1]*hd[1]);
   for(const p of m.map.values()){const pr=(p[0]-m.erel[0])*hd[0]+(p[1]-m.erel[1])*hd[1];if(pr>own)ahead++;k++}
   m.role=(k>=P.nmin&&ahead/k<P.stalk/100)?'stalk':'spore'}
 }
@@ -163,7 +163,7 @@ function computeMap(m,P){
  let cx=0,cy=0;for(const p of pos.values()){cx+=p[0];cy+=p[1]}
  m.map=pos;m.en=pos.size;m.erel=[cx/pos.size,cy/pos.size];m.maxSk=mx;
  if(m.en>m.enMax+1){m.enMax=m.en;m.enT=m.lt}
- m.esite=null;let bd=1e9;for(const id of sites){const p=pos.get(id);if(p){const d=Math.hypot(p[0]-m.erel[0],p[1]-m.erel[1]);if(d<bd){bd=d;m.esite=p}}}
+ m.esite=null;m.esh=0;let bd=1e9;for(const id of sites){const p=pos.get(id);if(p){m.esh+=1/pos.size;const d=Math.hypot(p[0]-m.erel[0],p[1]-m.erel[1]);if(d<bd){bd=d;m.esite=p}}}
 }
 
 function touchVec(obs){let x=0,y=0;for(let k=0;k<8;k++){const f=obs.touch[k];if(f>0){const a=obs.heading+k*SEC;x+=f*Math.cos(a);y+=f*Math.sin(a)}}return[x,y]}
@@ -197,7 +197,7 @@ function step(m,obs,P){
  // receive entries
  for(const [id,e,a] of obs.inbox){const o=m.db.get(id);if(!o||e.seq>o.e.seq)m.db.set(id,{e,a0:a,rt:m.lt})}
  // own entry
- if(obs.light){m.light=[Math.cos(obs.light.dir),Math.sin(obs.light.dir)];m.atSite=obs.light.I>=P.siteI}
+ m.light=obs.light?[Math.cos(obs.light.dir),Math.sin(obs.light.dir)]:null;m.atSite=!!obs.light&&obs.light.I>=P.siteI;
  const key=obs.contacts.map(c=>c.id).sort((a,b)=>a-b).join(',')+'|'+m.sk+'|'+m.atSite;
  if(key!==m.nkey||m.lt-m.ownT>1){m.nkey=key;m.ownT=m.lt;
   m.db.set(m.id,{e:{id:m.id,seq:++m.seq,sk:m.sk,site:m.atSite,links:obs.contacts.map(c=>[c.id,wrap(obs.heading+c.k*SEC)])},a0:0,rt:m.lt})}
@@ -205,10 +205,12 @@ function step(m,obs,P){
  let out=null;m.mt-=dt;
  if(m.mt<=0){m.mt+=1/P.mhz;if(n>0){out=[];for(const [id,d] of m.db){const a=d.a0+m.lt-d.rt;if(a<=P.ttl){out.push([id,d.e,a]);m.bytes+=n*(6+3*d.e.links.length)}}}}
  // map and stage rumors
- m.mapT-=dt;if(m.mapT<=0){m.mapT+=1/P.maphz;computeMap(m,P);if(m.maxSk>m.sk&&m.maxSk%5>=2)setStage(m,Math.floor(m.maxSk/5),m.maxSk%5,P)}
+ m.mapT-=dt;if(m.mapT<=0){m.mapT+=1/P.maphz;computeMap(m,P);const rc=Math.floor(m.maxSk/5),rs=m.maxSk%5;if(m.maxSk>m.sk&&rs>=2){if(rc===m.cycle||m.stage<=1)setStage(m,rc,rs,P);else m.blocked=(m.blocked||0)+1}} // v2 let a mid-slug robot jump to a later cycle here; now counted and refused
 
  let r=[0,0,0,0],click=false;
- if(m.stage===0){ // feed
+ if(m.stage===0&&m.dorm){ // dormant spore or stalk: wait, without getting hungry, until food is sensed
+  if(obs.food.here||obs.food.smell!==null){m.dorm=false;m.h=0}else{m.mode=m.role==='stalk'?'stalk':'dormant';r=[0,0,0,0]}}
+ if(m.stage===0&&!m.dorm){ // feed
   if(obs.food.here){m.h=0;m.mode='eat';r=[0,0,0,0]}
   else{m.h+=dt;
    if(m.h>=P.hcomp){setStage(m,m.cycle,1,P)}
@@ -225,43 +227,50 @@ function step(m,obs,P){
     else if(m.cand){const s=(b)=>Math.min(angDiff(b,m.cand[0]),angDiff(b,m.cand[1]));m.bear=s(b1)<=s(b2)?b1:b2;m.cand=null} // turned since last pulse: the true one stayed put
     else if(m.bear!==null)m.bear=angDiff(b1,m.bear)<=angDiff(b2,m.bear)?b1:b2; // keep the side we had
     else{m.cand=[b1,b2];m.rot=P.resolve*DEG}
-    if(m.bear!==null)m.chemo=P.chemo}
+    m.heard=m.lt;if(m.bear!==null)m.chemo=P.chemo}
    if(m.fireAt>=0){m.fireAt-=dt;if(m.fireAt<0){click=true;m.ref=P.refr;m.pt=P.pace*(2+4*Math.random());m.pace=false}}
    else if(m.pt<=0&&m.ref<=0){click=true;m.ref=P.refr;m.pt=P.pace;m.pace=true}
    if(m.pace){m.alone=n>0?0:(m.alone||0)+dt;if(m.alone>P.pace*10){m.pace=false;m.alone=0;m.pt=P.pace*(2+4*Math.random())}} // nobody came: give up and search
    if(click)m.flash=m.lt;
    const bx=m.bear!==null?Math.cos(m.bear):0,by=m.bear!==null?Math.sin(m.bear):0;
+   // Microphones only work while the robot is (nearly) still. A robot that heard a pulse moves toward it for
+   // `chemo` seconds, then holds still until the next wave; one with nothing to follow searches in bursts.
+   if(m.chemo>0)m.chemo-=dt;
+   m.duty=(m.duty||0)+dt;const burst=!P.listen||(m.duty%(P.wmove+P.wlisten))<P.wmove;
    if(m.rot>0){m.rot-=P.rotw*DEG*dt;m.mode='listen';r=[0,0,0,P.rotw*DEG]}
    else if(m.pace){r=[0,0,0,0]}
-   else if(n>0){if(gap<P.gap||m.bear===null)r=[0,0,0,0];else{m.mode='stream';r=[bx,by,P.v*0.6,0]}}
-   else if(m.chemo>0&&m.bear!==null){m.chemo-=dt;m.mode='stream';r=[bx,by,P.v,0]}
-   else{r=wander(m,obs,dt,P);m.mode='starve'}               // no wave to follow: search slowly
+   else if(m.bear!==null&&(m.chemo>0||!P.listen)){m.mode='stream';r=(n>0&&gap<P.gap)?[0,0,0,0]:[bx,by,n>0?P.v*0.6:P.v,0]}
+   else if(m.bear!==null&&m.lt-m.heard<2*P.pace){m.mode='listen';r=[0,0,0,0]}   // between waves: stop and listen
+   else if(burst){r=wander(m,obs,dt,P);m.mode='starve'}       // no wave to follow: search in bursts
+   else{m.mode='listen';r=[0,0,0,0]}
    // the mound: enough robots in my own map, and it stopped growing
    if(n>0&&m.en>=P.nmin&&m.lt-m.enT>=P.settleT)setStage(m,m.cycle,2,P)}}
  if(m.stage===2){ // slug toward the light
   m.slugT+=dt;
-  if(m.slugT>P.slugmax||(m.en<=1&&act===0&&m.lost>3&&!obs.oracle)){setStage(m,m.cycle+1,0,P);r=wander(m,obs,dt,P)}
+  if(m.slugT>P.slugmax||((obs.oracle?obs.oracle.n:m.en)<=1&&act===0&&m.lost>3)){setStage(m,m.cycle+1,0,P);r=wander(m,obs,dt,P)}
   else{
-   let gx=m.light?m.light[0]:1,gy=m.light?m.light[1]:0;
+   const g0=m.light||m.hd||m.rh,gx=g0[0],gy=g0[1];
    const a=Math.min(1,dt/P.htau);m.hd=m.hd?[m.hd[0]*(1-a)+gx*a,m.hd[1]*(1-a)+gy*a]:[gx,gy];const hl=Math.hypot(m.hd[0],m.hd[1])||1;m.hd=[m.hd[0]/hl,m.hd[1]/hl];
-   const C=obs.oracle?obs.oracle.com:m.erel,cnt=obs.oracle?obs.oracle.n:m.en,rb=1.05*Math.sqrt(Math.max(1,cnt));
+   let C=obs.oracle?obs.oracle.com:m.erel,cnt=obs.oracle?obs.oracle.n:m.en;
+   if(P.nomap&&!obs.oracle){const [tx,ty]=touchVec(obs),tl=Math.hypot(tx,ty);C=tl>0?[2*tx/tl,2*ty/tl]:[0,0];cnt=Math.max(1,n+1)} // ablation: steer on touch alone, no map
+   const rb=1.05*Math.sqrt(Math.max(1,cnt));
    const hx=m.hd[0],hy=m.hd[1],rx=-C[0],ry=-C[1],f=(rx*hx+ry*hy)/rb,p=(-rx*hy+ry*hx)/rb;
    m.dn=Math.hypot(f,p);m.fw=f;m.dnb=Math.hypot(f<0?f/P.tail:f,p);m.m=need(m.dn,m.fw,m.dnb,P);
    r=slugUnit(m,C,act,gap,dt,gx,gy,P);
-   const arrived=obs.oracle?obs.oracle.site<P.siteR:(m.esite&&Math.hypot(m.esite[0]-m.erel[0],m.esite[1]-m.erel[1])<P.arrive);
+   const arrived=m.esh>=P.siteShare; // culminate once enough of my own map stands in the light; same trigger in both arms (the oracle only changes C)
    if(arrived)setStage(m,m.cycle,3,P)}}
  if(m.stage===3){ // culminate: hold and fade
   m.mode='grow';m.gT+=dt;const d=Math.hypot(m.erel[0],m.erel[1])/(1.05*Math.sqrt(Math.max(1,m.en)));
   m.gp=Math.max(0,Math.min(1,m.gT/P.grow*1.6-d*0.45));r=[0,0,0,0];
   if(m.gT>=P.grow)setStage(m,m.cycle,4,P)}
  if(m.stage===4){
-  if(m.role==='stalk'){m.mode='stalk';m.stT+=dt;r=[0,0,0,0];if(m.stT>=P.stalkT){setStage(m,m.cycle+1,0,P);m.h=0}}
+  if(m.role==='stalk'){m.mode='stalk';m.stT+=dt;r=[0,0,0,0];if(m.stT>=P.stalkT){setStage(m,m.cycle+1,0,P);m.h=0;m.dorm=true}}
   else{m.mode='spore';m.sT+=dt;m.free=act?0:m.free+dt;
    const ox=m.odo[0]-m.sC[0],oy=m.odo[1]-m.sC[1],od=Math.hypot(ox,oy),out2=od>=P.spread,[tx,ty]=touchVec(obs),tl=Math.hypot(tx,ty);
    if(m.sT<1.5)r=[0,0,0,0];
    else{let dx=0,dy=0;if(!out2){dx=(od>1e-3?ox/od:Math.cos(m.wa))*0.7+Math.cos(m.wa)*0.3;dy=(od>1e-3?oy/od:Math.sin(m.wa))*0.7+Math.sin(m.wa)*0.3}if(tl>0){dx-=tx/tl;dy-=ty/tl}
     r=[dx,dy,!out2?P.v:(act?P.v*0.6:0),0]}
-   if((out2&&m.sT>4&&(m.free>2||m.sT>10))||m.sT>30){setStage(m,m.cycle+1,0,P);m.h=0}}}
+   if((out2&&m.sT>4&&(m.free>2||m.sT>10))||m.sT>30){setStage(m,m.cycle+1,0,P);m.h=0;m.dorm=true}}}
  // turn the intent into a wheel command and integrate odometry (commanded motion, noisy encoders)
  const [dx,dy,sp,w]=r,l=Math.hypot(dx,dy);let vx=0,vy=0;if(sp>0&&l>0){vx=dx/l*sp;vy=dy/l*sp}
  const e=1+gauss()*P.odo/100;m.odo[0]+=vx*dt*e;m.odo[1]+=vy*dt*e;
@@ -276,8 +285,8 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const R=1,TAU=Math.PI*2,SEC=Math.PI/4,DEG=Math.PI/180,FR=2.5;
 const P={n:50,food0:3,wv:0.7,smell:6,h0:10,hcomp:25,eat:1,regrow:60,
  relay:1,hear:15,bnoise:10,delay:0.3,refr:4,pace:6,chemo:4,resolve:45,rotw:60,nmin:8,settleT:10,
- mhz:5,loss:10,ttl:4,drift:0.5,maphz:4,sweeps:4,clk:1,pairerr:0,skin:0.08,tnoise:0.05,tthr:0.1,odo:3,ln:10,
- aspect:1.6,siteR:5,siteI:0.5,arrive:4,grow:6,stalk:20,stalkT:20,spread:12,slugmax:300,htau:2,speed:3,
+ mhz:5,loss:10,ttl:4,drift:0.5,maphz:4,sweeps:4,clk:1,pairerr:0,skin:0.08,tnoise:0.05,tthr:0.1,odo:3,ln:10,lrange:60,yb0:5,
+ aspect:1.6,siteR:5,siteI:0.5,arrive:4,siteShare:0.2,grow:6,stalk:20,stalkT:20,spread:12,slugmax:300,nomap:0,listen:1,wmove:2,wlisten:1.5,deaf:0.3,htau:2,speed:3,
  v:1.6,coh:0.35,mmax:4,d1:1,dbrk:2.5,kdef:0.4,leash:0.4,asym:2,tail:5,lag:0.85,settle:3,gap:3,front:0.72,push:0.5,brake:0.25,noise:0.04};
 const defs=[
  ['n','Robots',10,120,1,'Changing this restarts.',1],
@@ -290,7 +299,7 @@ const defs=[
  ['nmin','Minimum mound (robots)',3,40,1,'A robot in a mound turns slug when its own map holds this many robots and stopped growing.',1],
  ['settleT','Mound settle time (s)',2,40,1,'',1],
  ['stalk','Stalk share (%)',0,60,1,'Front share of the slug that stays behind as the stalk.',1],
- ['arrive','Arrival threshold (r)',0.5,15,0.5,'Culmination starts when a robot\'s map puts a robot standing in the light this close to its COM.',1],
+ ['siteShare','Culmination share',0.05,0.8,0.05,'Culmination starts when this share of the robots in a robot\'s own map report standing in the light.',1],
  ['spread','Spore spread distance (r)',2,40,1,'',1],
  ['speed','Sim speed ×',1,10,1,'',1],
  ['skin','Touch skin (r)',0.02,0.5,0.01,'Foam compression that still registers. 0.08 r is about 8 mm on a 100 mm-radius robot.',3],
@@ -304,6 +313,9 @@ const defs=[
  ['odo','Encoder noise (%)',0,20,0.5,'',3],
  ['bnoise','Sound bearing noise (deg)',0,60,1,'',3],
  ['ln','Light bearing noise (deg)',0,60,1,'',3],
+ ['lrange','Light sensor range (r)',5,200,5,'Beyond this the lamp is not detected. Intensity is quantized to 8 levels.',3],
+ ['deaf','Deaf above speed (r/s)',0,2,0.05,'Microphones hear nothing while the robot moves faster than this (motor and wheel noise). 0 = always hears.',3],
+ ['yb0','Compass alignment error (deg)',0,30,1,'Per-robot heading bias at power-up (s.d.). Restart to apply.',3],
  ['v','Wheel speed (r/s)',0.3,4,0.1,'',2],
  ['coh','Cohesion bias',0,1.5,0.05,'',2],
  ['mmax','Contacts wanted at COM',1,6,0.5,'',2],
@@ -326,13 +338,14 @@ for(const g of [1,2,3])document.getElementById(g===1?'ctl':g===2?'ctl2':'ctl3').
 for(const [k] of defs){const i=document.getElementById('i_'+k),o=document.getElementById('o_'+k);o.textContent=fmt(k,P[k]);
  i.addEventListener('input',()=>{P[k]=+i.value;o.textContent=fmt(k,P[k]);if(k==='n')build()});}
 
-const LED={wander:'#4f7cff',eat:'#7cd66e',seek:'#ffb347',starve:'#a8562a',listen:'#b98cff',stream:'#ff6a1f',slug:'#35d0c0',grow:'#f2d45c',stalk:'#ffffff',spore:'#ff3bd0'};
+const LED={dormant:'#5a4a66',wander:'#4f7cff',eat:'#7cd66e',seek:'#ffb347',starve:'#a8562a',listen:'#b98cff',stream:'#ff6a1f',slug:'#35d0c0',grow:'#f2d45c',stalk:'#ffffff',spore:'#ff3bd0'};
 const LEDN={wander:'Foraging',eat:'Eating',seek:'Smells food',starve:'Starving, waiting for a pulse',listen:'Turning to resolve sound',stream:'Streaming toward pulses',slug:'Slug',grow:'Culminating',stalk:'Stalk',spore:'Spore'};
 const STG=[['FEEDING','Feed','eat','eat while food lasts'],['STARVING','Starve & relay','stream','pulses, streams, mound'],['SLUG','Slug','slug','migrate to light on own maps'],['CULMINATING','Culminate','grow','hold & fade'],['DISPERSING','Stalk & spores','spore','front stays, rest scatter']];
 document.getElementById('legend').innerHTML=Object.keys(LED).map(k=>`<span><i class="dot" style="background:${LED[k]}"></i>${LEDN[k]}</span>`).join('');
 document.getElementById('stages').innerHTML=STG.map((s,i)=>`<div class="stg" id="sg${i}" style="--c:${LED[s[2]]}"><b><i class="sw"></i>${i+1}. ${s[1]}</b><span class="lbl">${s[3]}</span></div>`).join('');
 
 let BRAIN=makeBrain();
+const BRAIN_P=['arrive','asym','chemo','coh','d1','dbrk','delay','front','gap','grow','h0','hcomp','htau','kdef','lag','leash','maphz','mhz','mmax','nmin','odo','pace','push','refr','relay','resolve','rotw','settle','settleT','siteI','skin','slugmax','spread','stalk','stalkT','sweeps','tail','ttl','v','wv','nomap','listen','wmove','wlisten','siteShare'];
 let U=[],AW=72,AH=60,t=0,env={foods:[],lamp:{x:0,y:0},empty:0},sel=-1,trueComp=[],clicks=[];
 const opt={run:true,oracle:false,sound:true,rings:false};
 const gauss=()=>{let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(TAU*v)};
@@ -345,7 +358,7 @@ function build(){
  const asp=P.aspect,area=P.n*90; // fixed arena shape, so a run does not depend on the browser window
  AW=Math.sqrt(area*asp);AH=area/AW;U=[];BRAIN=BRAIN||makeBrain();
  for(let i=0;i<P.n;i++){let x,y,ok,k=0;do{x=rnd(-AW/2+2,AW/2-2);y=rnd(-AH/2+2,AH/2-2);ok=U.every(u=>Math.hypot(u.x-x,u.y-y)>3)}while(!ok&&++k<50);
-  U.push({id:i,x,y,th:rnd(-Math.PI,Math.PI),yb:0,skew:(Math.random()*2-1)*P.clk/100,v:0,f:new Float32Array(8),nb:[],nbk:[],inbox:[],m:BRAIN.init(i,P)})}
+  U.push({id:i,x,y,th:rnd(-Math.PI,Math.PI),yb:gauss()*P.yb0*DEG,pair:new Map(),cids:[],skew:(Math.random()*2-1)*P.clk/100,v:0,f:new Float32Array(8),nb:[],nbk:[],inbox:[],m:BRAIN.init(i,P)})}
  env={foods:spawnFoods(P.food0),lamp:{x:AW/2-Math.min(6,AW*0.12),y:0},empty:0};t=0;sel=-1;clicks=[];
 }
 function trueCom(f){let x=0,y=0,k=0;for(const u of U)if(f(u)){x+=u.x;y+=u.y;k++}return k?{x:x/k,y:y/k,k}:null}
@@ -355,10 +368,18 @@ function observe(u,dt,memC){
  const h=u.th+u.yb,touch=new Float32Array(8),contacts=[];
  for(let k=0;k<8;k++){const f=u.f[k]>0?Math.min(1,u.f[k]+gauss()*P.tnoise):0;touch[k]=f>P.tthr?f:0}
  for(let ii=0;ii<u.nb.length;ii++){const k=u.nbk[ii];if(touch[k]<=0)continue;
-  const id=Math.random()*100<P.pairerr?Math.floor(Math.random()*U.length):U[u.nb[ii]].id;contacts.push({id,k})}
- let pulse=null,bd=P.hear;for(const c of clicks){if(c===u)continue;const d=Math.hypot(c.x-u.x,c.y-u.y);if(d<bd){bd=d;const b=Math.atan2(c.y-u.y,c.x-u.x)+u.yb+gauss()*P.bnoise*DEG;pulse=[wrap(b),wrap(Math.PI+2*h-b)]}}
+  const j=u.nb[ii];let id=u.pair.get(j);
+  if(id===undefined){id=U[j].id; // pairing happens once per contact and persists; a wrong ID names a robot nearby
+   if(Math.random()*100<P.pairerr){const near=[];for(let q=0;q<U.length;q++)if(q!==j&&U[q]!==u&&Math.hypot(U[q].x-u.x,U[q].y-u.y)<6)near.push(q);if(near.length)id=U[near[Math.floor(Math.random()*near.length)]].id}
+   u.pair.set(j,id)}
+  contacts.push({id,k})}
+ for(const j of u.pair.keys())if(!u.nb.includes(j))u.pair.delete(j);
+ u.cids=contacts.map(c=>c.id);
+ let pulse=null,bd=(P.deaf>0&&u.v>P.deaf)?0:P.hear;for(const c of clicks){ // deaf while driving faster than `deaf`
+ if(c===u)continue;const d=Math.hypot(c.x-u.x,c.y-u.y);if(d<bd){bd=d;const b=Math.atan2(c.y-u.y,c.x-u.x)+u.yb+gauss()*P.bnoise*DEG;pulse=[wrap(b),wrap(Math.PI+2*h-b)]}}
  let here=false,smell=null,fd=1e9;for(const F of env.foods){const d=Math.hypot(F.x-u.x,F.y-u.y);if(d<FR+R+0.3)here=true;if(d<FR+P.smell&&d<fd){fd=d;smell=wrap(Math.atan2(F.y-u.y,F.x-u.x)+u.yb+gauss()*15*DEG)}}
- const L=env.lamp,ld=Math.hypot(L.x-u.x,L.y-u.y),light={dir:wrap(Math.atan2(L.y-u.y,L.x-u.x)+u.yb+gauss()*P.ln*DEG),I:(1/(1+(ld/P.siteR)**4))*(1+gauss()*0.03)};
+ const L=env.lamp,ld=Math.hypot(L.x-u.x,L.y-u.y); // range-limited, saturating, 8-level quantized intensity: no usable range estimate beyond the lit disc
+ const light=ld>P.lrange?null:{dir:wrap(Math.atan2(L.y-u.y,L.x-u.x)+u.yb+gauss()*P.ln*DEG),I:Math.round(Math.min(1,Math.max(0,(1/(1+(ld/P.siteR)**4))*(1+gauss()*0.03)))*8)/8};
  const o={dt:dt*(1+u.skew),touch,contacts,heading:h,inbox:u.inbox,pulse,food:{here,smell},light};
  if(opt.oracle&&memC&&(u.m.stage===2)){const [cx,cy]=rot(memC.x-u.x,memC.y-u.y,u.yb);o.oracle={com:[cx,cy],n:memC.k,site:Math.hypot(memC.x-L.x,memC.y-L.y)}}
  return o}
@@ -373,16 +394,22 @@ function step(dt){
  for(const u of U){const w=[[u.x+AW/2,Math.PI],[AW/2-u.x,0],[u.y+AH/2,-Math.PI/2],[AH/2-u.y,Math.PI/2]]; // walls press the touch skin too (no ID)
   for(const [d,ang] of w){if(d<R+P.skin){const s=Math.min(1,(R+P.skin-d)/P.skin),k=((Math.round(wrap(ang-u.th)/SEC)%8)+8)%8;if(s>u.f[k])u.f[k]=s}}}
  // oracle (comparison only): the true COM and size of the body of slug robots each robot belongs to
- let memC=null;if(opt.oracle){memC=new Map();const idx=U.map((u,i)=>u.m.stage===2&&u.m.st!==4?i:-1).filter(i=>i>=0),set=new Set(idx),seen=new Set();
+ // default oracle: the true COM and size of the touching component (any stage) a robot belongs to, i.e. the set its map estimates.
+ // opt.oracle==='slug' is the v2 oracle: only slug-stage robots linked by gaps under one robot-width.
+ // opt.oracle==='pos': the true COM of exactly the robots in the robot's own map (membership from the map, positions exact).
+ let memC=null;if(opt.oracle==='pos'){memC=new Map();U.forEach((u,i)=>{if(u.m.stage!==2)return;let x=0,y=0,k=0;for(const id of u.m.map.keys()){const o=U[id];if(o){x+=o.x;y+=o.y;k++}}if(k)memC.set(i,{x:x/k,y:y/k,k})})}
+ else if(opt.oracle&&opt.oracle!=='slug'){memC=new Map();const cc=components();const acc=new Map();U.forEach((u,i)=>{const k=cc.c[i];let a=acc.get(k);if(!a)acc.set(k,a={x:0,y:0,k:0});a.x+=u.x;a.y+=u.y;a.k++});
+  U.forEach((u,i)=>{if(u.m.stage===2){const a=acc.get(cc.c[i]);memC.set(i,{x:a.x/a.k,y:a.y/a.k,k:a.k})}})}
+ else if(opt.oracle){memC=new Map();const idx=U.map((u,i)=>u.m.stage===2&&u.m.st!==4?i:-1).filter(i=>i>=0),set=new Set(idx),seen=new Set();
   for(const i of idx){if(seen.has(i))continue;const c=[i];seen.add(i);for(let k=0;k<c.length;k++){const a=U[c[k]];for(const j of idx)if(!seen.has(j)&&Math.hypot(U[j].x-a.x,U[j].y-a.y)<4*R){seen.add(j);c.push(j)}} // bodies: slug robots linked by gaps under one robot-width
    let x=0,y=0;for(const j of c){x+=U[j].x;y+=U[j].y}const C={x:x/c.length,y:y/c.length,k:c.length};for(const j of c)memC.set(j,C)}}
- const fired=[],outs=[];
+ const fired=[],outs=[],PB=Object.freeze(Object.fromEntries(BRAIN_P.map(k=>[k,P[k]]))); // the brain gets only its own parameters (no N, no world settings)
  for(const u of U){const obs=observe(u,dt,memC&&memC.get(u.id));u.inbox=[];
-  const a=BRAIN.step(u.m,obs,P);
+  const a=BRAIN.step(u.m,obs,PB);
   if(a.click)fired.push(u);if(a.out)outs.push([u,a.out]);
   const [wx,wy]=rot(a.vx,a.vy,-u.yb);u.th=wrap(u.th+a.w*dt);u.x+=wx*dt;u.y+=wy*dt;u.v=Math.hypot(wx,wy)+Math.abs(a.w)*0.01;
   const nz=P.noise*Math.sqrt(dt)*3;u.x+=gauss()*nz;u.y+=gauss()*nz}
- for(const [u,out] of outs)for(const j of u.nb){if(Math.random()*100<P.loss)continue;U[j].inbox.push(...out)}
+ for(const [u,out] of outs)for(const id of new Set(u.cids)){if(Math.random()*100<P.loss)continue;U[id].inbox.push(...out.map(e=>[e[0],JSON.parse(JSON.stringify(e[1])),e[2]]))} // sent only to sensed contacts, addressed by the ID pairing reported; deep-copied
  clicks=fired;for(const c of fired)c.lastClick=t;
  // food is eaten; it regrows some time after the last patch is gone
  for(const F of env.foods)for(const u of U)if(u.m.mode==='eat'&&Math.hypot(F.x-u.x,F.y-u.y)<FR+R+0.3)F.amt-=dt;

@@ -21,12 +21,15 @@ from markdown_it import MarkdownIt
 MD = MarkdownIt("commonmark", {"html": False}).enable(["table", "strikethrough"])
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-REV = ROOT / "reviews"
+import sys
+ITER = int(sys.argv[1]) if len(sys.argv) > 1 else 0  # usage: python3 tools/build_review_page.py NN
+REV = ROOT / "reviews" / f"iter_{ITER:02d}"
+REL = f"reviews/iter_{ITER:02d}"
 
-TITLE = "Slugbot v2: A Touch-First Swarm That Starves, Relays and Migrates Like a Slime Mold"
+TITLE = "Slugbot: Body Maps Built from Contact Steer a Robot Swarm Through a Slime-Mold Life Cycle"
 DATE = "December 2, 2026"
 MODEL = "Claude Opus 5.5"
-SNAPSHOT = "769fa99"  # commit the v2 reviewers saw
+SNAPSHOT = (REV / "SNAPSHOT").read_text().strip() if (REV / "SNAPSHOT").exists() else "?"  # commit the reviewers saw
 
 # number, file, name, role, one-line aim
 REVIEWERS = [
@@ -80,7 +83,7 @@ def main():
     md = [f"# Self-review: {TITLE}", "", f"*{DATE} · {MODEL} reviewers, no memory of the project*", "",
           "## How this review was made", "", HOW, "",
           "Per-review files are in this folder; the page version is at "
-          "https://corellialab.github.io/slugbot_redux/review.html. The process is described in "
+          "https://corellialab.github.io/slugbot_recursive/review.html. The process is described in "
           "[`SELF_REVIEW_TEMPLATE.md`](../SELF_REVIEW_TEMPLATE.md).", "",
           "## Summary", "", "| # | Reviewer | Role | Recommendation | Confidence |", "| --- | --- | --- | --- | --- |"]
     for r in reviews:
@@ -142,7 +145,7 @@ def main():
             f'<section class="panel{" meta" if r["num"] == 6 else ""}" id="{slug(r["name"])}" data-n="{r["num"]}" role="tabpanel">'
             f'<h2>{r["num"]}. {html.escape(r["name"])} <span style="font-size:16px;color:var(--muted);font-weight:400">· {html.escape(r["role"])}</span></h2>'
             f'<p class="aim">{html.escape(r["aim"])}</p>'
-            f'<p class="sans" style="font-size:14px"><a href="reviews/{r["fn"]}">This review as Markdown</a></p>'
+            f'<p class="sans" style="font-size:14px"><a href="{REL}/{r["fn"]}">This review as Markdown</a></p>'
             f"{body}</section>")
 
     page = f"""<!DOCTYPE html>
@@ -158,12 +161,12 @@ def main():
 <script>document.body.classList.add('js')</script>
 <main>
 <header>
-  <div class="kicker sans">Self-review · {DATE}</div>
+  <div class="kicker sans">Self-review · iteration {ITER:02d} of the recursive loop · {DATE}</div>
   <h1>{html.escape(TITLE)}</h1>
   <p class="tagline">Five independent reviewers and a meta-reviewer, none of whom remember building it.</p>
   <div class="buttons sans">
     <a class="btn" href="./">← Project page</a>
-    <a class="btn alt" href="reviews/SELF_REVIEW.md">Read as Markdown</a>
+    <a class="btn alt" href="{REL}/SELF_REVIEW.md">Read as Markdown</a>
     <a class="btn alt" href="slugbot-perspective.pdf">Paper (PDF)</a>
   </div>
 </header>
@@ -184,7 +187,7 @@ def main():
 
 <footer class="sans">
   Reviews published unedited under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
-  Process: <a href="https://github.com/CorelliaLab/slugbot_redux/blob/main/SELF_REVIEW_TEMPLATE.md">SELF_REVIEW_TEMPLATE.md</a>.
+  Process: <a href="https://github.com/CorelliaLab/slugbot_recursive/blob/main/SELF_REVIEW_TEMPLATE.md">SELF_REVIEW_TEMPLATE.md</a>.
 </footer>
 </main>
 <script>

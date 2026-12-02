@@ -111,7 +111,7 @@ Notes:
 - The touch mux must be on ADC1 (GPIO 1–10): ADC2 is unreliable while the radio runs.
 - The four light-sensor phototransistors and the floor reflectance sensor read through spare mux channels (C9–C13), so they need no extra pins. Battery sense: 100 kΩ / 33 kΩ from the 7.4 V bus to mux C8 (~2.1 V at 8.4 V).
 - If the LED ring flickers on 3.3 V data, add a 74AHCT125.
-- **Motor noise:** solder 100 nF across each motor's terminals. Run click detection while the wheels are stopped or slow; the sim's relay only needs a robot to listen between moves.
+- **Motor noise:** solder 100 nF across each motor's terminals. Run click detection only while the wheels are stopped. Since iteration 01 the sim models this: a robot driving faster than 0.3 r/s (30 mm/s) hears nothing (`deaf`), and the brain moves for 4 s after each pulse and then holds still until the next wave, or searches in 2 s bursts with 1.5 s listening pauses. Without the listening pauses the relay collapses (see the `nolisten` and `hearall` rows of the paper's robustness table).
 - Common grounds; 470 µF across the bus at the drivers. Switch the battery off before plugging in USB unless your board blocks back-feed.
 - JST plugs on the bumper harness and each motor so the upper deck lifts off.
 
@@ -144,6 +144,10 @@ Robots build their own maps from touch-only messages and aggregate by relaying c
 | Food | Camera | Floor patches read by a downward reflectance sensor; "smell" is application-dependent and an open question |
 | Own motion | Encoders | Encoders (quadrature), integrated as odometry |
 | Camera | Required | Optional, ground truth only |
+
+**Compass alignment.** The maps assume every robot shares one compass frame. A magnetometer gives that frame for free (magnetic north), but each unit has its own hard- and soft-iron bias, a few degrees after calibration and much more near motors and steel tables. The sim gives every robot a fixed heading bias at power-up (5° s.d., `yb0`) on top of random-walk drift. Bench task: calibrate each robot on the arena floor and record its residual bias against the overhead camera; if it exceeds about 10°, align robots at boot against a shared light or a wall.
+
+**Radio airtime.** At 5 Hz with every entry sent to every contact, a robot sends on the order of 10 kB/s, so 50 robots put several Mbit/s on one channel, which ESP-NOW at its default 1 Mbit/s PHY rate cannot carry. A buildable budget: broadcast each robot's own entry and only *changed* entries once per period (not once per contact), at 1–2 Hz, with lifetimes of 8 s. The scaling sweep in the paper shows what lifetime a given rate needs.
 
 **Gossip:** each robot's entry is its ID, the IDs touching each sector with compass bearings, its stage and an at-site flag, with a rising version number (6 + 3 bytes per link in the sim's byte count). At the default 5 Hz a robot offers every fresh entry it holds to every robot it touches. The sweep measures what that costs (`experiments/results/maps_vs_comms.json`, field `bytesPerRobotPerS`; the paper quotes the figure). That is well within ESP-NOW's throughput but not within IR at 38 kHz carrier rates, so an IR channel would need to send only changed entries.
 

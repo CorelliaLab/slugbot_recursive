@@ -22,14 +22,15 @@
 \fancyhf{}
 \renewcommand{\headrulewidth}{0pt}
 \fancyfoot[C]{\small\thepage}
-\fancypagestyle{first}{\fancyhf{}\fancyfoot[L]{\footnotesize Perspective v2, December 2, 2026. Project page: \url{https://corellialab.github.io/slugbot_redux/}\\ Code: \url{https://github.com/CorelliaLab/slugbot_redux} \quad v1: \url{https://github.com/CorelliaLab/slugbot}}}
+\fancypagestyle{first}{\fancyhf{}\fancyfoot[L]{\footnotesize Perspective v3 (recursive review, iteration \iterNo), December 2026. Code: \url{https://github.com/CorelliaLab/slugbot_recursive}\\ Earlier versions: \url{https://github.com/CorelliaLab/slugbot}, \url{https://github.com/CorelliaLab/slugbot_redux}}}
 
 \newcommand{\todo}[1]{\textcolor{red}{[TODO(author): #1]}}
 \input{generated/numbers}
+\newcommand{\iterNo}{01}
 
-\title{\vspace{-0.4in}\textbf{Slugbot v2: A Touch-First Swarm That Starves, Relays\\ and Migrates Like a Slime Mold}}
+\title{\vspace{-0.4in}\textbf{Slugbot: Body Maps Built from Contact Steer a Robot Swarm\\ Through a Slime-Mold Life Cycle}}
 \author{%
-  Von Simmons\thanks{Independent researcher. Contact: open an issue at \url{https://github.com/CorelliaLab/slugbot_redux/issues}.}
+  Von Simmons\thanks{Independent researcher. Contact: open an issue at \url{https://github.com/CorelliaLab/slugbot_recursive/issues}.}
   \qquad
   Claude Opus 5.5\thanks{Anthropic. AI collaborator: implementation, medium reasoning effort (simulations, sweeps, hardware design, figures, video, drafting, site).}
 }
@@ -48,10 +49,10 @@
 
 \begin{abstract}
 \noindent
-The social amoeba \textit{Dictyostelium discoideum} lives alone while food lasts and, when it runs out, gathers into a crawling slug with no cell in charge. We ask how much of that cycle a robot swarm can reproduce when its only shared medium is physical contact. This is version 2 of the perspective, rebuilt from a five-reviewer self-review of version 1. Each robot's decisions now pass through one function that sees only an observation object (touch, contact IDs, gossiped messages, compass, its own clock, two microphones, food and light sensors), and a test runs that function in an empty context to prove it reads nothing else. Starvation, not food, triggers aggregation: hungry robots relay click pulses as excitable waves with a refractory period, and streams form toward the first pacemaker. Robots build private maps of the mound from contact lists passed only between touching neighbors, turn slug when their own map stops growing, and crawl toward a lamp. On their own maps, slugs move as fast as with an oracle's true center (\vFourSpeedOwn{} vs.\ \vFourSpeedOracle{} of wheel speed at $N=50$, ten seeds). The message rate the maps need follows a hop-count law, $f^\ast \propto h/(2T(1-p))$, measured at \scaleCount{} combinations of swarm size and message lifetime. Full life cycles succeed in \succOwn\% of runs on own maps and \succOracle\% with an oracle, a difference within the noise of 40 runs; most failures come from recruitment, not maps, because only about two thirds of the swarm ever join a slug. This is a perspective, not a result: we release four browser simulations, the sweeps behind every number, a corrected hardware design, and a brief for AI coding agents.
+The social amoeba \textit{Dictyostelium discoideum} lives alone while food lasts and, when it runs out, gathers into a crawling slug with no cell in charge. We ask how much of that cycle a robot swarm can reproduce when the maps its robots steer by are built only from physical contact. Robots also hear click pulses, see a lamp and read a compass; every decision passes through one function that sees only an observation object, and a test checks that the function reads nothing else. Hungry robots relay clicks as excitable waves, stopping to listen between moves, and stream into a mound. Each robot builds a private map of the body it belongs to from contact lists passed only between touching robots, turns slug when that map stops growing, crawls toward a lamp it can see only within a finite range, and culminates when enough of its map stands in the light. Over 40 paired runs per condition, life cycles on these maps succeed in \succOwn\% of runs (95\% CI \succOwnLo--\succOwnHi\%), against \succNoMap\% when robots steer on touch alone. Giving robots exact positions for the robots in their maps does not help (\succOraclePos\%); oracles that change \emph{which} robots count as the body do worse, because the maps' memory carries the body through brief losses of contact. The message rate the maps need falls as $1/T$ in the message lifetime and rises roughly as $\sqrt{h}$ in the body's hop diameter. The cycle tolerates 5\% contact-pairing error and 60\% message loss, but needs robots to pause to hear. This is a perspective, not a result: we release the simulations, every sweep, a hardware design and a brief for AI coding agents.
 \end{abstract}
 
-\noindent\textbf{Keywords:} swarm robotics, tactile sensing, decentralized control, bio-inspired robotics, slime mold, gossip protocols
+\noindent\textbf{Keywords:} swarm robotics, tactile sensing, decentralized control, bio-inspired robotics, slime mold, gossip protocols, cooperative localization
 
 \section{Introduction}
 
@@ -59,15 +60,15 @@ Some of the most capable collectives in nature have no leader and no map. \texti
 
 This project began as an undergraduate idea: build robots that do the same thing, sensing and talking through touch. Two things sparked it: a short popular-science video on the \textit{Dictyostelium} life cycle~\cite{frank2022amoeba}, and a low-cost soft tactile skin for retrofitting a NAO robot~\cite{burns2022nao}, which suggested that a cheap ring of touch sensors could be a robot's main sense. These are inspirations, not part of this work; the original undergraduate slides are on the project page. The idea was shelved for years. Version 1 of this perspective~\cite{slugbotv1} turned it into three simulations, sweeps, a hardware design and a short paper.
 
-Version 1 then went through a self-review: five independent reviewer agents with different personas and a meta-reviewer, all published unedited~\cite{slugbotv1}. Nobody found a wrong number, but the words around the numbers said more than the code supported. ``Touch-only'' robots also used sound, a compass and a scent sensor; the ``decentralized'' simulation read true food positions, a global clock and the swarm size; the life-cycle metric could not fail; and the biology ran backwards, with food rather than its absence triggering aggregation. This version fixes the code rather than the wording, then lets the code do more of what the organism does. A point-by-point response is in the repository (\texttt{reviews/RESPONSE.md}).
+Two earlier versions of this perspective went through a rehearsal of peer review by six independent reviewer agents with different personas, published unedited~\cite{slugbotv1}. Each round found that the words around the numbers said more than the code supported. This version answers the latest round with new code and new runs rather than new wording (point-by-point responses are in \texttt{reviews/RESPONSE.md}). Its robots are \emph{touch-first}, not touch-only: they hear clicks, see a lamp and read a compass, but the maps they steer by are built only from contact.
 
-Concretely, version 2 offers:
+The contributions are:
 \begin{itemize}
-  \item \textbf{A sensing contract enforced in code.} One table says what a robot may read (Table~\ref{tab:contract}); a test proves the robot's decision function reads nothing else (Sec.~\ref{sec:contract}).
-  \item \textbf{A biologically ordered life cycle.} Starvation triggers aggregation by an excitable click relay; slug onset uses no knowledge of the swarm size; the slug seeks a lamp, not food; front robots stay behind as a stalk (Sec.~\ref{sec:cycle}).
-  \item \textbf{Maps that steer as well as an oracle,} with a tested scaling law for the message rate they need and a pairing-error budget for the hardware (Sec.~\ref{sec:decentral}).
-  \item \textbf{Outcome metrics that can fail,} with ten seeds per condition, against an oracle, degraded communication and no relay (Sec.~\ref{sec:outcomes}).
-  \item \textbf{A corrected buildable starting point} and a repository laid out for AI agents (Sec.~\ref{sec:hardware}).
+  \item \textbf{A contact-gossiped body map.} Each robot builds a private map of the body it belongs to from contact lists passed only between touching robots, so the graph being measured is the graph that carries the messages (Sec.~\ref{sec:decentral}).
+  \item \textbf{Evidence that the map does real work.} In full life cycles, steering on these maps succeeds in \succOwn\% of runs against \succNoMap\% when robots steer on touch alone, and exact positions for the same robots do not do better (\succOraclePos\%). In paired runs, what decides the outcome is which robots a robot counts as its body, not how precisely it places them (Sec.~\ref{sec:outcomes}).
+  \item \textbf{A message-rate scaling result} for the maps: the rate needed falls as $1/T$ in the message lifetime $T$ and rises sublinearly with body size, tested on held-out body shapes (Sec.~\ref{sec:scaling}).
+  \item \textbf{A life cycle in the organism's order}, with a sensing contract checked by a test and hardware-honest channels: robots must stop to hear, the lamp has a finite range, and contact pairing can misname a neighbor (Sec.~\ref{sec:contract}, \ref{sec:cycle}).
+  \item \textbf{A buildable starting point} and a repository laid out for AI agents (Sec.~\ref{sec:hardware}).
 \end{itemize}
 
 \section{Related work to spark ideas}
@@ -78,20 +79,22 @@ We do not survey the field. These are neighbors we found inspiring, and places a
 
 \textbf{Swarms you can actually build.} Kilobots showed that collective algorithms can be tested on hundreds of cheap robots~\cite{rubenstein2012kilobot} and then assembled a thousand of them into shapes using only local communication and distance-based localization~\cite{rubenstein2014thousand}. Brambilla et al.\ review swarm robotics from an engineering point of view~\cite{brambilla2013swarm}.
 
-\textbf{Aggregation and bodies made of robots.} Gauci et al.\ showed that robots with a single line-of-sight sensor and no computation can aggregate~\cite{gauci2014aggregation}, a sharp lower bound on what aggregation needs. The swarm-bot connected physically linked robots that coordinate through the forces between them~\cite{dorigo2004swarmbot}, and mergeable nervous systems let physically connected robots merge into one body with one controller and split again~\cite{mathews2017mergeable}. Particle robots move as a group even though no particle can move on its own~\cite{li2019particle}; smarticles do something similar through mechanical interaction~\cite{savoie2019smarticle}; Slimebot changes shape through emergent ``protoplasmic streaming''~\cite{shimizu2005slimebot}; M-Blocks pivot around one another on magnets~\cite{romanishin2013mblocks}.
+\textbf{Aggregation and synchronization.} BEECLUST aggregates robots at the brightest spot of a light gradient using nothing but robot-to-robot collisions and a local light reading: a robot that bumps into another waits for a time that grows with the light it sees~\cite{schmickl2009beeclust}. It is the closest neighbor of our slug stage, and a strong baseline, since it reaches a lit site without any map. Robots that joined real cockroach groups and shifted their shelter choice show that contact-and-wait rules can steer a collective decision~\cite{halloy2007cockroach}. Our relay is an excitable medium rather than a set of coupled oscillators, but it belongs to the same family: pulse-coupled oscillators synchronize through brief pulses~\cite{mirollo1990pulse}, and firefly-style flashing has been used for synchronization and fault detection in robot swarms~\cite{christensen2009fireflies}.
+
+\textbf{Bodies made of robots.} Gauci et al.\ showed that robots with a single line-of-sight sensor and no computation can aggregate~\cite{gauci2014aggregation}, a sharp lower bound on what aggregation needs. The swarm-bot connected physically linked robots that coordinate through the forces between them~\cite{dorigo2004swarmbot}, and mergeable nervous systems let physically connected robots merge into one body with one controller and split again~\cite{mathews2017mergeable}. Particle robots move as a group even though no particle can move on its own~\cite{li2019particle}; smarticles do something similar through mechanical interaction~\cite{savoie2019smarticle}; Slimebot changes shape through emergent ``protoplasmic streaming''~\cite{shimizu2005slimebot}; M-Blocks pivot around one another on magnets~\cite{romanishin2013mblocks}.
 
 \textbf{Shape from local rules.} Slavkov et al.\ grew organic shapes in a 300-robot swarm with Turing-style morphogen signaling~\cite{slavkov2018morphogenesis}. The Amoebot model formalizes amoeba-like programmable matter~\cite{derakhshandeh2014amoebot}.
 
-\textbf{Maps from relative measurements.} Our map step is localization on a graph of noisy relative displacements. Barooah and Hespanha analyze exactly this estimation problem and how its error grows with graph distance~\cite{barooah2007graphs}; Aspnes et al.\ give the theory of when network localization is possible at all~\cite{aspnes2006localization}; and graph-based SLAM~\cite{grisetti2010tutorial} and relaxation-based map learning~\cite{duckett2002relaxation} solve the same least-squares problem in robotics. We spread the measurements with epidemic gossip~\cite{demers1987epidemic} in the style of link-state routing, where each router floods its neighbor list and computes the network for itself~\cite{moy1998ospf}.
+\textbf{Maps from relative measurements.} Our map step is localization on a graph of noisy relative displacements. Cooperative localization lets robots share relative measurements to estimate their poses jointly~\cite{roumeliotis2002distributed}. Barooah and Hespanha analyze exactly our estimation problem and how its error grows with graph distance~\cite{barooah2007graphs}; Aspnes et al.\ give the theory of when network localization is possible at all~\cite{aspnes2006localization}; and graph-based SLAM~\cite{grisetti2010tutorial} and relaxation-based map learning~\cite{duckett2002relaxation} solve the same least-squares problem in robotics. We spread the measurements with epidemic gossip~\cite{demers1987epidemic} in the style of link-state routing, where each router floods its neighbor list and computes the network for itself~\cite{moy1998ospf}.
 
-\textbf{What is new here.} Each ingredient has precedent: contact-based aggregation, physically connected swarm bodies, graph localization, gossip. What we have not found elsewhere is the combination: robots that exchange relative-position measurements \emph{only through physical contact}, in a shared compass frame, so that each robot holds a private, gossip-fed map of the body it belongs to, and that map, rather than any external estimate, steers a migrating collective through an aggregation-to-dispersal life cycle. The specific, checkable claims are that such maps steer a slug as well as an oracle does (Sec.~\ref{sec:slugmaps}) and that the message rate they need follows a simple hop-count law (Sec.~\ref{sec:scaling}). We wrote the map step from first principles before finding the localization literature; it is a stripped-down cousin of it.
+\textbf{What is new here, neighbor by neighbor.} Against BEECLUST and cockroach-style aggregation, the robots do more than gather: they form a body that estimates its own extent and moves as one toward a site, then leave in a stalk-and-spore pattern. Against pulse-coupled synchronization, the click relay recruits and gives a direction; it does not align phases. Against cooperative and graph localization, the measurements are the contacts themselves (who touches whom, at which compass bearing), and they travel only to robots the sender is touching, so the graph being measured is the graph that carries the messages. Against Kilobot-style self-assembly, no robot is a seed with known coordinates. Each ingredient has precedent. The combination is what we have not seen: a private, contact-gossiped map of the body steering a migrating collective through an aggregation-to-dispersal cycle, with every robot decision behind a checked sensing contract. The checkable claims are how much of an oracle's performance those maps recover, against a no-map control (Sec.~\ref{sec:slugmaps} and~\ref{sec:outcomes}), and how the message rate they need scales (Sec.~\ref{sec:scaling}).
 
 \section{The robot and its sensing contract}
 \label{sec:contract}
 
 Each robot is a disk of radius $r$ (all distances below are in $r$; a build-scale robot has $r = 100$~mm) with eight touch sectors of $45^\circ$. A sector reports a force in $[0,1]$ when a neighbor or a wall presses within a thin compliant skin. The simulations use simple geometric physics: overlapping disks are pushed apart, and a braked robot is harder to shove than a moving one. Motion is holonomic (mecanum), so a robot can translate in any direction without turning.
 
-\textbf{The contract.} We call the swarm \emph{touch-first}, not touch-only. Table~\ref{tab:contract} lists everything a robot may sense, how each channel is degraded, and which stage of the life cycle uses it. In the v4 simulation all robot logic lives in one closed function, \texttt{makeBrain()}, which receives only an observation object built from these channels. The test \texttt{experiments/test\_contract.mjs} cuts the function out of the page, evaluates it in an empty JavaScript context that holds only \texttt{Math}, runs two complete life cycles with it, and checks that every robot position matches the in-page run bit for bit. If the function read the world's state, the empty context would throw. A negative control (a brain that reads the robot list) does throw. Robots do not know the swarm size, their position, the arena, where the food or lamp is, or a global time.
+\textbf{The contract.} We call the swarm \emph{touch-first}, not touch-only. Table~\ref{tab:contract} lists everything a robot may sense, how each channel is degraded, and which stage of the life cycle uses it. In the v4 simulation all robot logic lives in one closed function, \texttt{makeBrain()}, which receives only an observation object built from these channels. The test \texttt{experiments/test\_contract.mjs} cuts the function out of the page, evaluates it in an empty JavaScript context that holds only \texttt{Math}, runs two complete life cycles with it, and checks that every robot position matches the in-page run bit for bit. If the function read the world's state, the empty context would throw; a negative control (a brain that reads the robot list) does throw. The parameters the brain receives are a frozen whitelist without the swarm size or any world setting, and the test checks that too. The test polices code paths, not what a channel reveals, so the channels themselves are built to be hardware-honest: microphones go deaf while a robot drives, the lamp is seen only within 6~m with quantized intensity, contact IDs come from a pairing step that can misname a nearby robot, and messages go only to the robots a sender senses touching it, addressed by the paired ID. Robots do not know the swarm size, their position, the arena, where the food or lamp is (beyond the sensors), or a global time.
 
 \begin{table}[t]
   \centering\small
@@ -102,16 +105,16 @@ Each robot is a disk of radius $r$ (all distances below are in $r$; a build-scal
     Channel & What the robot gets & Imperfections modeled & Stages\\
     \midrule
     Touch, 8 sectors & Force per body sector, from robots or walls & Skin 0.08~$r$, noise, threshold & all\\
-    Contact pairing & ID of the robot pressing each sector & A fraction of IDs is wrong & aggregate--spore\\
-    Touch messages & Entries gossiped by touching robots & Loss, finite rate, lifetime on own clock & aggregate--spore\\
-    Compass & Own heading & Random-walk drift & all\\
+    Contact pairing & ID of the robot pressing each sector & Paired once per contact; a share names a wrong, nearby robot & aggregate--spore\\
+    Touch messages & Entries from robots it senses touching it & Sent to the paired ID; loss, finite rate, lifetime on own clock & aggregate--spore\\
+    Compass & Own heading & Per-robot bias at power-up ($5^\circ$ s.d.), random-walk drift & all\\
     Own clock & Elapsed time & Per-robot rate error & all\\
-    Two microphones & Bearing of nearest click, front/back ambiguous & Bearing noise, range & aggregate\\
+    Two microphones & Bearing of nearest click, front/back ambiguous & Bearing noise, 15~$r$ range, deaf above 0.3~$r$/s & aggregate\\
     Food sensor & On food; bearing to food within 6~$r$ & Bearing noise & feed\\
-    Light sensor & Lamp bearing and intensity & Bearing and intensity noise & slug, culminate\\
+    Light sensor & Lamp bearing and intensity, within 60~$r$ & Bearing noise; intensity saturating, 8 levels & slug, culminate\\
     Wheel odometry & Own commanded motion, integrated & Encoder noise; shoves invisible & spore\\
     \midrule
-    Oracle (off) & True body COM, size, distance to lamp & none & slug (comparison)\\
+    Oracle (off) & True body COM and size & none & slug (comparison)\\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -142,14 +145,7 @@ at wheel speed $v$, where $\hat{\mathbf{c}}$ points to the COM, $\hat{\mathbf{t}
 \section{From blob to slug}
 \label{sec:slug}
 
-With these rules a packed blob migrates toward a target: interior robots hold, edge robots crawl forward and settle at the front, and the back peels away. Tail lag trades speed for shape (Fig.~\ref{fig:slug}). \emph{This figure comes from the v1 simulation, with the true COM, unicycle robots, a target at infinity and the old 0.35~$r$ skin}, and it isolates the rules from the maps; Sec.~\ref{sec:slugmaps} repeats the comparison on the robots' own maps. With no lag the blob stays round (length/width \vOneLWNoLag) and moves at \vOneSpeedNoLag\% of a single robot's wheel speed. At a lag of 0.95 it stretches into a teardrop (length/width \vOneLWLagHigh) with a head about \vOneHeadTail{} times as wide as its tail, and slows to \vOneSpeedLagHigh\% of wheel speed. A ``round'' preset without the asymmetry moves broadside, wider than it is long. A real slug is the other way round: narrow at the tip, wider behind~\cite{kessin2001dictyostelium}. Ours is a teardrop because packing the front is what the contact rules can do; we flag it rather than claim it.
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\linewidth]{figures/fig_slug_tradeoff.png}
-  \caption{Tail lag trades speed for shape (v1 simulation: true COM, unicycle robots, 60 robots, 10 seeds each, mean $\pm$ sample s.d., measured over 110~s of travel). Dashed line: the symmetric ``round'' preset.}
-  \label{fig:slug}
-\end{figure}
+With these rules a packed blob migrates toward a target: interior robots hold, edge robots crawl forward and settle at the front, and the back peels away. A tail-lag parameter trades speed for shape, from a round blob to a teardrop with a wide head; Appendix~\ref{app:lag} shows the trade-off, measured in an earlier, idealized simulation. A real slug is the other way round, narrow at the tip and wider behind~\cite{kessin2001dictyostelium}. Ours is a teardrop because packing the front is what the contact rules can do; we flag it rather than claim it. Sec.~\ref{sec:slugmaps} measures the slug on the robots' own maps.
 
 \subsection{Lessons from building the rules}
 \label{sec:lessons}
@@ -160,6 +156,8 @@ With these rules a packed blob migrates toward a target: interior robots hold, e
   \item \textbf{Runaway breakaways.} When the COM counted robots that had already left, their departure dragged the COM forward and triggered a cascade. Measuring the COM over robots still attached fixes it.
   \item \textbf{v2: isolated pacemakers.} Robots in corners became pacemakers that no wave reached and held still forever. A pacemaker that nobody reaches for ten periods now gives up and searches.
   \item \textbf{v2: the arena followed the window.} In v1 the arena's shape came from the browser window, so a headless run and a phone run were different experiments. v4 fixes the shape.
+  \item \textbf{v3: robots that never stop cannot hear.} Once microphones went deaf above a crawl, the relay stopped recruiting (Sec.~\ref{sec:robust}). Robots now move for 4~s after each pulse and then hold still until the next wave, which is also what streaming amoebae do between waves.
+  \item \textbf{v3: one lapsed robot could drag a slug into the next cycle.} Adopting a later cycle's stage by rumor now requires the robot not to be mid-slug.
 \end{itemize}
 
 \section{A life cycle in the right order}
@@ -167,9 +165,9 @@ With these rules a packed blob migrates toward a target: interior robots hold, e
 
 \textbf{Feed.} Robots wander, steer to food they can smell, and eat while on it. A robot's hunger resets while it eats and grows otherwise. Food patches are eaten down and regrow some time after the last one is gone.
 
-\textbf{Starve and relay.} Past a hunger threshold a robot becomes \emph{competent}. If it hears a click while not refractory, it clicks once after 0.3~s and then ignores clicks for a 4~s refractory period, so pulses travel outward as waves and cannot travel back~\cite{tomchik1981camp}. A competent robot that hears nothing for a random 12--36~s fires on its own and becomes a pacemaker with a 6~s period; any robot that relays a wave resets its own timer to at least 12~s, so the first pacemaker entrains everyone its waves reach. A single click is heard 15~$r$ away; waves cross the arena by relay.
+\textbf{Starve and relay.} Past a hunger threshold a robot becomes \emph{competent}. If it hears a click while not refractory, it clicks once after 0.3~s and then ignores clicks for a 4~s refractory period, so pulses travel outward as waves and cannot travel back~\cite{tomchik1981camp}. A competent robot that hears nothing for a random 12--36~s fires on its own and becomes a pacemaker with a 6~s period; any robot that relays a wave resets its own timer to at least 12~s, so the first pacemaker entrains everyone its waves reach. A single click is heard 15~$r$ away; waves cross the arena by relay. Microphones hear nothing while a robot drives faster than 0.3~$r$/s, so hearing is something a robot has to stop for.
 
-\textbf{Stream.} After each pulse a robot moves toward the click it heard for 4~s. That click comes from the robot upstream of it, so robots fall in behind one another and stream toward the center (Fig.~\ref{fig:waves}). Two microphones cannot tell front from back. A robot with no earlier bearing turns $45^\circ$ in place and uses the next pulse: of the two candidate bearings, the true one stays put while the mirror image moves with the turn. Robots that touch the mound keep pushing toward the bearing unless they are interior.
+\textbf{Stream.} After each pulse a robot moves toward the click it heard for 4~s, then holds still and listens until the next wave arrives (or for two pacemaker periods). A robot with nothing to follow searches in 2~s bursts separated by 1.5~s of listening. That click comes from the robot upstream of it, so robots fall in behind one another and stream toward the center (Fig.~\ref{fig:waves}). Two microphones cannot tell front from back. A robot with no earlier bearing turns $45^\circ$ in place and uses the next pulse: of the two candidate bearings, the true one stays put while the mirror image moves with the turn. Robots that touch the mound keep pushing toward the bearing unless they are interior.
 
 \begin{figure}[t]
   \centering
@@ -182,32 +180,33 @@ With these rules a packed blob migrates toward a target: interior robots hold, e
   \end{minipage}
 \end{figure}
 
-\textbf{Slug onset without knowing $N$.} v1 started the slug when a robot's map held 70\% of the known swarm size. v4 uses a local criterion: a robot in the mound turns slug when its own map holds at least 8 robots and has not grown by more than one for 10~s. The stage then spreads as a rumor inside the gossiped entries (Sec.~\ref{sec:decentral}). Several pacemakers make several mounds and several slugs; we count them.
+\textbf{Slug onset without knowing $N$.} v1 started the slug when a robot's map held 70\% of the known swarm size. v4 uses a local criterion: a robot in the mound turns slug when its own map holds at least 8 robots and has not grown by more than one for 10~s. The stage then spreads as a rumor inside the gossiped entries (Sec.~\ref{sec:decentral}); a robot already in a slug ignores rumors from a later cycle. Several pacemakers make several mounds and several slugs; we count them.
 
-\textbf{Migrate to the light.} The slug rules of Sec.~\ref{sec:contract} take over, with the COM and size from the robot's own map and the target direction from its own noisy light sensor, smoothed over 2~s for the head direction. Real slugs leave the feeding zone and move toward light and heat~\cite{kessin2001dictyostelium}; v1's slugs went to a second food, which is backwards.
+\textbf{Migrate to the light.} The slug rules of Sec.~\ref{sec:contract} take over, with the COM and size from the robot's own map and the target direction from its own noisy light sensor, smoothed over 2~s for the head direction. The lamp is visible only within 60~$r$; a slug robot that has never seen it holds a random heading chosen at slug onset, and one that loses it keeps its last head direction, so the fallback carries no information about where the lamp is. Real slugs leave the feeding zone and move toward light and heat~\cite{kessin2001dictyostelium}; v1's slugs went to a second food, which is backwards.
 
-\textbf{Culminate, stalk and spores.} A robot whose light reading says it stands in the lit disc flags itself in its entry. When a robot's map puts such a robot within 4~$r$ of its own COM, it holds still and fades its LED for 6~s. Robots that find themselves in the front 20\% of their own map, along their head direction, become the \emph{stalk}: they stay put for 20~s as a landmark. The rest are spores: they drive 12~$r$ away from the COM they remember, by odometry, and feed again. This is a gesture at the real division of labor, where prestalk cells sort to the front and die to lift the spores~\cite{kessin2001dictyostelium}; it is not yet a regulated ratio. Table~\ref{tab:bio} compares the cycle with the organism.
+\textbf{Culminate, stalk and spores.} A robot whose light reading says it stands in the lit disc flags itself in its entry. When at least 20\% of the robots in a robot's own map are flagged, it holds still and fades its LED for 6~s. Robots that find themselves in the front 20\% of their own map, along their head direction, become the \emph{stalk}: they stay put for 20~s as a landmark. The rest are spores: they drive 12~$r$ away from the COM they remember, by odometry, and then lie dormant, without getting hungry, until they sense food; stalk robots do the same after their 20~s. This is a gesture at the real division of labor, where prestalk cells sort to the front and die to lift the spores~\cite{kessin2001dictyostelium}; it is not yet a regulated ratio. Table~\ref{tab:bio} compares the cycle with the organism.
 
 \begin{table}[t]
   \centering\small
-  \caption{The robot cycle against the organism, after the Naturalist's review of v1. ``v1'' and ``v2'' say whether each version captures the mechanism.}
+  \caption{The robot cycle against the organism. ``v1'' and ``v3'' say whether each version captures the mechanism.}
   \label{tab:bio}
   \begin{tabularx}{\linewidth}{@{}X X c c@{}}
     \toprule
-    \textit{Dictyostelium} & Slugbot v2 (sim v4) & v1 & v2\\
+    \textit{Dictyostelium} & Slugbot v3 (sim v4) & v1 & v3\\
     \midrule
     Feeding and division while food lasts & Feed; hunger resets while eating & partly & yes\\
     Starvation triggers development & Hunger threshold makes robots competent & no & yes\\
-    Pacemakers arise; first or fastest wins & First spontaneous firer entrains the rest & no & partly\\
+    Pacemakers arise; fastest wins & First spontaneous firer entrains the rest (first, not fastest) & no & partly\\
     cAMP relay: threshold, refractory period, waves & Click relay, 4~s refractory, outward waves & no & yes\\
-    Chemotaxis up the wave; streams & Move toward the pulse heard; head-to-tail streams & partly & yes\\
-    Group-size regulation & Slug when own map stops growing; several slugs possible & no & partly\\
+    Chemotaxis up the wave; streams & Move toward the pulse heard, pause between waves; head-to-tail streams & partly & yes\\
+    Tip keeps signalling in the slug & Signalling stops at slug onset & no & no\\
+    Group-size regulation & None; slug when own map stops growing, several slugs possible & no & no\\
     Slug shape: narrow tip & Teardrop, wide head & no & no\\
     Most slug cells crawl & Interior robots brake & no & no\\
     Phototaxis away from food & Slug seeks a lamp & no & yes\\
-    Culmination cued by the environment & Starts when the map puts a lit robot near the COM & no & partly\\
+    Culmination cued by the environment & Starts when a fifth of the robot's map stands in the light & no & partly\\
     Prestalk/prespore split, sacrificial stalk & Front 20\% stay as a stalk & no & partly\\
-    Spores germinate on food & Spores feed again where they land & partly & partly\\
+    Spores germinate on food & Spores lie dormant until they sense food & partly & yes\\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -230,7 +229,7 @@ E_i = \bigl(i,\ s_i,\ \kappa_i,\ a_i,\ \{(j,\theta_{ij})\}_{j \in \mathcal{C}_i}
 \end{equation}
 where $s_i$ is a version number, $\kappa_i$ the stage key, $a_i$ an at-site flag, $\mathcal{C}_i$ the IDs the robot believes are touching it (some may be wrong; Sec.~\ref{sec:mapquality}), and $k_{ij}$ the sector that $j$ presses. The bearing uses the robot's compass heading $\hat\psi_i$, which drifts as a random walk. A robot republishes when its contacts, stage or flag change, or once a second.
 
-\paragraph{Gossip.} Every $1/f$ seconds a robot offers every entry it holds that is younger than $T$ to each robot it touches; each transfer is lost with probability $p$. Ages travel with the entries and are advanced on each robot's own clock, so no global time is needed. The receiver keeps an entry only if its version is newer. Entries older than $T$ are ignored and deleted after $3T$, so robots that leave fade from everyone's map.
+\paragraph{Gossip.} Every $1/f$ seconds a robot offers every entry it holds that is younger than $T$ to each robot it senses touching it, addressed by the ID that pairing reported (so a pairing error sends the message to the wrong robot); each transfer is lost with probability $p$. Ages travel with the entries and are advanced on each robot's own clock, so no global time is needed. The receiver keeps an entry only if its version is newer. Entries older than $T$ are ignored and deleted after $3T$, so robots that leave fade from everyone's map.
 
 \paragraph{Layout.} From its current entries, robot $i$ builds a graph whose edges carry displacements $\mathbf{d}_{ab} = \ell(\cos\theta_{ab}, \sin\theta_{ab})$, with $\mathbf{d}_{ba} = -\mathbf{d}_{ab}$ and $\ell = 2 + \text{skin}/2$. It places itself at the origin, walks the graph breadth-first (setting $\mathbf{x}_b = \mathbf{x}_a + \mathbf{d}_{ab}$ the first time it reaches $b$), then runs $K = 4$ Gauss--Seidel sweeps of
 \begin{equation}
@@ -239,28 +238,29 @@ where $s_i$ is a version number, $\kappa_i$ the stage key, $a_i$ an at-site flag
 \end{equation}
 on the least-squares problem $\min \sum_{(a,b)} \lVert \mathbf{x}_b - \mathbf{x}_a - \mathbf{d}_{ab}\rVert^2$ with $\mathbf{x}_i = \mathbf{0}$~\cite{barooah2007graphs,grisetti2010tutorial}. A shared compass frame means only positions, not orientations, need solving.
 
-\paragraph{What a robot reads off its map.} $\hat n_i = |V_i|$ and $\hat{\mathbf{c}}_i = \frac{1}{\hat n_i}\sum_{b \in V_i}\mathbf{x}_b$, relative to itself in compass coordinates. Stages are packed into $\kappa = 5c + s$ for cycle $c$ and stage $s$; a robot adopts any larger $\kappa$ it sees whose stage is slug or later. Earlier stages depend on what a robot senses itself.
+\paragraph{What a robot reads off its map.} $\hat n_i = |V_i|$ and $\hat{\mathbf{c}}_i = \frac{1}{\hat n_i}\sum_{b \in V_i}\mathbf{x}_b$, relative to itself in compass coordinates. Stages are packed into $\kappa = 5c + s$ for cycle $c$ and stage $s$; a robot adopts any larger $\kappa$ it sees whose stage is slug or later, unless that $\kappa$ belongs to a later cycle and the robot is itself mid-slug. Earlier stages depend on what a robot senses itself.
 
-\subsection{Maps steer as well as an oracle}
+\subsection{A slug on its own maps}
 \label{sec:slugmaps}
 
-The v1 review's sharpest point was that the slug results came from a simulation that used the true COM. Table~\ref{tab:slug4} repeats the slug measurement in v4: a hexagonally packed slug of $N$ robots crawls toward a distant lamp for 50~s, and we measure speed and shape over the last 40~s, once with each robot steering on its own map and once with an oracle that hands each slug robot the true COM and size of its body. At $N = 20$ and $50$ the speeds agree within their confidence intervals (\vFourSpeedOwn{} vs.\ \vFourSpeedOracle{} of wheel speed at $N=50$), and so does shape at $N=50$ (length/width \vFourLWOwn{} vs.\ \vFourLWOracle). At $N = 10$ and $20$ the own-map slugs are \emph{more} elongated and far more variable than the oracle's: with few robots, a map that lags behind reality lets the rear string out. The thin skin of the hardware (0.08~$r$) gives faster but rounder slugs than v1's 0.35~$r$ (length/width \vFourLWOwn{} vs.\ \vFourLWOwnThick{} at $N=50$).
+Table~\ref{tab:slug4} isolates the slug: a hexagonally packed slug of $N$ robots crawls toward a distant, always-visible lamp for 50~s. Speed and shape are measured on the largest touching body of slug robots only, and we report the share of the swarm in that body, because a slug that falls apart can move its fragments fast. That is not hypothetical: with degraded maps (0.25~Hz messages, 60\% loss) the largest body holds only \vFourBodyDeg\% of a 50-robot swarm, and it moves \emph{faster} (\vFourSpeedDeg{} of wheel speed) than an intact slug. A speed metric alone would have scored broken maps as better. On their own maps, slugs at $N = 20$ and 50 stay whole (\vFourBodyOwn\% of the swarm in one body at $N=50$) and at $N = 50$ they move and stretch like slugs steered by the oracle that gives each robot exact positions for the robots in its map (\vFourSpeedOwn{} vs.\ \vFourSpeedOracle{} of wheel speed; length/width \vFourLWOwn{} vs.\ \vFourLWOracle). At $N = 10$ both arms lose a sixth of the swarm. The thin skin of the hardware (0.08~$r$) gives faster but rounder slugs than v1's 0.35~$r$ (length/width \vFourLWOwn{} vs.\ \vFourLWOwnThick{} at $N=50$).
 
 \begin{table}[t]
   \centering\small
-  \caption{Slug speed and shape on robots' own maps vs.\ an oracle (v4, preformed slugs, 10 seeds, mean $\pm$ 95\% CI). Generated by \texttt{experiments/plot.py} from \texttt{slug\_maps\_vs\_oracle.json}.}
+  \caption{A preformed slug on robots' own maps, with the exact-position oracle, and with degraded maps (0.25~Hz, 60\% loss). Speed and shape are measured on the largest touching body of slug robots; the last column is that body's share of the swarm (10 seeds, mean $\pm$ 95\% CI). Generated by \texttt{experiments/plot.py} from \texttt{slug\_maps\_vs\_oracle.json}.}
   \label{tab:slug4}
+  \setlength{\tabcolsep}{4pt}
   \input{generated/tab_slug4}
 \end{table}
 
 \subsection{How good are the maps?}
 \label{sec:mapquality}
 
-Fig.~\ref{fig:maps} varies one communication or sensing parameter at a time in a 50-robot slug. \emph{Completeness} is the share of a robot's true body (robots connected to it by contact) that appears in its map; \emph{spurious} is the share of its map that is not in that body, mostly robots that touched it recently and have just lost contact. v1 capped completeness at 1 and so hid over-counting; v4 reports both. At the defaults, maps are \mapCompleteDefault\% complete, \spurDefault\% spurious, and COM estimates are \mapComErrDefault~$r$ off. With 60\% of messages lost they are still \mapCompleteLossSixty\% complete. The binding constraint is the message rate: at 0.5~Hz maps are \mapCompleteHalfHz\% complete and the COM error grows to \mapComErrHalfHz~$r$. Compass drift bends maps rather than shrinking them (COM error \comErrDriftFive~$r$ at 5~deg/$\sqrt{\mathrm{s}}$).
+Fig.~\ref{fig:maps} varies one communication or sensing parameter at a time in a 50-robot slug. \emph{Completeness} is the share of a robot's true body (robots connected to it by contact) that appears in its map; \emph{spurious} is the share of its map that is not in that body, mostly robots that touched it recently and have just lost contact. At the defaults, maps are \mapCompleteDefault\% complete, \spurDefault\% spurious, and COM estimates are \mapComErrDefault~$r$ off. With 60\% of messages lost they are still \mapCompleteLossSixty\% complete. The binding constraint is the message rate: at 0.5~Hz maps are \mapCompleteHalfHz\% complete and the COM error grows to \mapComErrHalfHz~$r$. Compass drift bends maps rather than shrinking them (COM error \comErrDriftFive~$r$ at 5~deg/$\sqrt{\mathrm{s}}$).
 
-\textbf{Pairing error.} The v1 simulation always knew exactly whom a robot touched. The cheapest hardware channel, radio pairing on the moment of contact, will sometimes get that wrong. v4 replaces a set fraction of reported contact IDs with random ones. Maps stay complete, because a wrong ID usually names another member of the same body, but they bend: the mean position error in a map grows from \pairMapZero~$r$ with no pairing error to \pairMapOne, \pairMapFive{} and \pairMapTwenty~$r$ at 1\%, 5\% and 20\%, and the COM error from \pairComZero{} to \pairComOne, \pairComFive{} and \pairComTwenty~$r$. Even 1\% matters, and by 5\% the COM estimate is off by more than a robot diameter. A pairing error of about 1\% is the number the hardware has to hit, and it is the named open risk of the build (Sec.~\ref{sec:hardware}).
+\textbf{Pairing error.} The cheapest hardware channel, radio pairing at the moment of contact, will sometimes name the wrong robot. We model a pairing that happens once per contact and persists while it lasts, with the wrong ID drawn from robots within 6~$r$, and messages follow the wrong ID. Maps stay complete but bend: the mean position error grows from \pairMapZero~$r$ with no pairing error to \pairMapOne, \pairMapFive{} and \pairMapTwenty~$r$ at 1\%, 5\% and 20\%, and the COM error from \pairComZero{} to \pairComOne, \pairComFive{} and \pairComTwenty~$r$. Map error does not translate one-for-one into failure: the life cycle tolerates 5\% pairing error at $N = 20$ and 50 (Sec.~\ref{sec:robust}). Pairing error remains the hardware's first number to measure.
 
-\textbf{Cost.} Offering every entry to every touching neighbor is not free: at the defaults a robot sends about \bytesDefault~kB/s (\bytesOneHz~kB/s at 1~Hz), using the sim's count of 6 bytes per entry plus 3 per link. That suits radio pairing; an infrared channel would have to send only changed entries.
+\textbf{Cost.} At the defaults a robot sends about \bytesDefault~kB/s (\bytesOneHz~kB/s at 1~Hz), counting 6 bytes per entry plus 3 per link and one transmission per contact. Fifty robots at 5~Hz would therefore put several Mbit/s on one radio channel, which is more than a low-cost radio at its base rate carries. A buildable budget broadcasts once per period, sends only changed entries, and runs near the knee of Sec.~\ref{sec:scaling} (about \kneeFiftyFour~Hz for 50 robots and 4~s lifetimes) with some margin.
 
 \begin{figure}[t]
   \centering
@@ -269,47 +269,79 @@ Fig.~\ref{fig:maps} varies one communication or sensing parameter at a time in a
   \label{fig:maps}
 \end{figure}
 
-\subsection{A hop-count law for the message rate}
+\subsection{How the message rate scales}
 \label{sec:scaling}
 
-News of a robot $h$ contacts away needs $h$ exchanges to arrive. If each hop waits about half an exchange period, stretched by losses, $1/(2f(1-p))$, then the news survives only if it arrives before it expires after $T$ seconds, which suggests a knee at
+News of a robot $h$ contacts away needs about $h$ exchanges to arrive, and it must arrive before it expires after $T$ seconds. That argument suggests a knee in the message rate $f^\ast \propto h/(T(1-p))$ for loss $p$, which v2 proposed. We test it. For swarm sizes $N \in \{20, 35, 50, 100\}$ and lifetimes $T \in \{2, 4, 8\}$~s we sweep the rate from 0.25 to 4~Hz (five seeds each), measure the mean hop eccentricity $h$ of the true contact graph (\hopTwenty, \hopFifty{} and \hopHundred{} contacts at $N = 20$, 50 and 100), and find the rate where completeness reaches 90\% (Fig.~\ref{fig:scaling}, Table~\ref{tab:scaling}). A free fit of $\log f^\ast$ on $\log h$ and $\log T$ over the \scaleCount{} points gives
 \begin{equation}
-f^\ast \approx \frac{h}{2T(1-p)}.
-\label{eq:knee}
+  f^\ast \propto h^{\scaleExpH}\,T^{\scaleExpT}, \qquad R^2 = \scaleRtwoFree{} \text{ (in logs)}.
+  \label{eq:knee}
 \end{equation}
-v1 offered this as a back-of-envelope estimate with an unscripted $h$. v4 tests it. For swarm sizes $N \in \{20, 50, 100\}$ and lifetimes $T \in \{2, 4, 8\}$~s we sweep the rate from 0.25 to 4~Hz (five seeds each), measure the mean hop eccentricity $h$ of the true contact graph (\hopTwenty, \hopFifty{} and \hopHundred{} contacts), and find the rate where completeness reaches 90\% (Fig.~\ref{fig:scaling}). Across the \scaleCount{} combinations with a knee in range, the measured knee is \scaleSlope{} times the prediction ($R^2 = \scaleRtwo$, fit through the origin). The \emph{form} of Eq.~\ref{eq:knee} is consistent with the data; the constant is fitted, not derived. The law overestimates the rate for large swarms, plausibly because many parallel paths carry news faster than one hop chain and a robot need not hear from the farthest robot to reach 90\%, and underestimates it for the smallest swarm with the shortest lifetime. Below the knee completeness is not monotonic: with poor maps the slug breaks into small bodies, and completeness is measured against a robot's own body, so it can rise again at the lowest rates. Nine points and five seeds are enough to see the trend, not to pin the constant. For hardware, the law turns into a budget: a 50-robot slug with 4~s entries needs about \kneeFiftyFour~Hz of touch messages.
+The $1/T$ part of the argument holds. The linear dependence on $h$ does not: the knee grows roughly as $\sqrt{h}$ ($\sqrt{h}/T$ with one fitted constant gives $R^2 = \scaleRtwoSqrt$, against \scaleRtwoLin{} for $h/T$ and \scaleRtwoT{} for $1/T$ alone), plausibly because news travels along many paths in parallel and a robot need not hear from the farthest robot to reach 90\%. Two caveats. First, in this design $h$ and $N$ rise together, and $\log N$ fits as well as $\log h$ (exponent \scaleExpN, $R^2 = \scaleRtwoN$). We tried to separate them with elongated blobs at fixed $N$, but the blobs relax toward round during the warm-up and $h$ barely changed, so the separation remains open. Second, the loss factor: on \scaleHeldCount{} held-out points (two loss levels, and elongated blobs), the fit times $(1-0.1)/(1-p)$ predicts the knee within \scaleHeldErr\% on average (worst \scaleHeldErrMax\%), so the $1/(1-p)$ factor survives. For hardware, a 50-robot slug with 4~s entries needs about \kneeFiftyFour~Hz.
+
+\begin{table}[t]
+  \centering\small
+  \caption{Measured knees (90\% completeness). Above the line: the grid used for the fit. Below: held-out points with other loss levels or elongated starting blobs, with the fit's prediction.}
+  \label{tab:scaling}
+  \input{generated/tab_scaling}
+\end{table}
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{figures/fig_scaling.png}
-  \caption{Left: map completeness vs.\ message rate for each swarm size $N$ and entry lifetime $T$ (10\% loss, 5 seeds). Right: the measured knee (90\% completeness, log-linear interpolation between sweep points) against Eq.~\ref{eq:knee}; dashed line is equality, solid line the least-squares fit through the origin. At the lowest rates the slug breaks up, which is why some curves rise again on the left.}
+  \caption{Left: map completeness vs.\ message rate for each swarm size $N$ and entry lifetime $T$ (10\% loss, 5 seeds). Right: measured knee against the free fit of Eq.~\ref{eq:knee}; stars are held-out points. At the lowest rates the slug breaks up, which is why some curves rise again on the left.}
   \label{fig:scaling}
 \end{figure}
 
-\section{Does the life cycle work?}
+\section{Does the life cycle work, and do the maps matter?}
 \label{sec:outcomes}
 
-v1 reported that ``every run completed''. Its test could not fail: a run counted as complete once every robot was foraging again, and spores stop after 30~s whatever happens. v4 measures outcomes against ground truth. Each run starts with the swarm already starving and lasts until the first culmination has dispersed (at most 900~s). A run \emph{succeeds} if the body that culminates first has its front inside the lit disc and at least half the swarm culminates. We also record how many slugs formed, the share of the swarm that ever joined one, and the distance from the culminating body's front and COM to the lamp. Ten seeds per size and condition (Fig.~\ref{fig:cycle}, Table~\ref{tab:cycle}).
+Each run starts with the swarm already starving and lasts a fixed \cycleHorizon~s. A robot has \emph{joined} if it was ever in a slug and has \emph{culminated} if it ever reached culmination, in any cycle. A run \emph{succeeds} if the body that culminates first has its front inside the lit disc (5~$r$) and at least half the swarm culminates. Because that threshold is arbitrary, we also report the culminated share as a continuous endpoint, a threshold sweep (Table~\ref{tab:thresh}), and all comparisons \emph{paired}: every condition runs on the same \cycleSeeds{} seeds at each of four swarm sizes ($N = 20, 35, 50, 80$), so each own-map run has a twin that differs in one thing.
 
-On own maps, \succOwn\% of \runsOwn{} runs succeed (95\% CI \succOwnLo--\succOwnHi\%), against \succOracle\% with the oracle (\succOracleLo--\succOracleHi\%), \succSlow\% with 0.5~Hz messages (\succSlowLo--\succSlowHi\%) and \succNoRelay\% when robots follow pulses without relaying them. With 40 runs per condition, the oracle's lead and the slow-message deficit are within the noise; only the loss of the relay is clearly worse. Success falls with swarm size, from \succOwnNThirtyFive\% at $N=35$ to \succOwnNEighty\% at $N=80$, as the number of slugs formed rises (Table~\ref{tab:cycle}).
+\textbf{The conditions.} \emph{Own maps} is the full system. \emph{Exact positions} is the oracle: each slug robot steers on the true center of mass of exactly the robots in its own map, so membership and every other rule are unchanged and only the geometry is perfect. \emph{Touch only} removes the map from steering: a robot treats the direction of the contacts it feels as the direction of the body and its contact count as the body's size. Two further oracles test what ``the body'' should mean: the true COM of the robot's touching component, with no memory, and the v2 oracle, the COM of nearby slug-stage robots only. \emph{0.5~Hz messages} slows gossip tenfold, and \emph{no relay} lets robots follow pulses without repeating them.
 
-The failures have one main cause, and it is not the maps. Of the \failOwn{} own-map failures, \failLowCulOnlyOwn{} reached the lamp but with fewer than half the swarm; the rest also failed to arrive. The oracle fails the same way (\failLowCulOnlyOracle{} of \failOracle). In every condition with relay, only about two thirds of the swarm ever join a slug (\joinedOwn\% on own maps, \joinedOracle\% with the oracle): robots at the edge of earshot when the first pulses spread stay out, and when several pacemakers win separate patches of the arena, separate slugs form (\slugsOwn{} on average) and only some merge on the way. Recruitment and fragmentation, open question~3, are where the life cycle fails.
+\textbf{The maps do real work, and their geometry is not the bottleneck.} On own maps \winsOwn{} of \runsOwn{} runs succeed (\succOwn\%, 95\% CI \succOwnLo--\succOwnHi\%) and \culOwn\% of the swarm culminates. Steering on touch alone, \winsNoMap{} of \runsNoMap{} succeed: in \mcNoMapOwn{} pairs own maps succeed where touch alone fails, and never the reverse (exact McNemar $p = \mcNoMapP$), and the culminated share falls by \dCulNoMap{} points (paired 95\% CI \dCulNoMapLo{} to \dCulNoMapHi). Touch-only robots join slugs readily (\joinedNoMap\%) but keep only \keptNoMap\% of them to culmination, against \keptOwn\% on maps: without a map, a slug does not hold together. Giving robots exact positions for the robots in their maps does not help. The oracle succeeds in \winsOraclePos{} of \runsOraclePos{} runs (\succOraclePos\%); own maps win \mcOraclePosOwn{} discordant pairs and the oracle \mcOraclePosOther{} ($p = \mcOraclePosP$), and the culminated share is \dCulOraclePos{} points with the oracle (CI \dCulOraclePosLo{} to \dCulOraclePosHi). We do not have a confirmed explanation for why exact geometry is, if anything, slightly worse; one candidate is that the maps' smoothing damps sudden COM jumps when robots join or leave.
 
-Where the maps do show is in \emph{where} the slug stops. The oracle culminates when the true center reaches the lamp, so its front ends \frontOracle~r from it. On own maps culmination starts when a robot that sees bright light appears near the center of a robot's map, so the front stops near the edge of the lit disc (\frontOwn~r on average, with the disc's edge at 5~r). With 0.5~Hz messages the front ends further out (\frontSlow~r) and \failNoArrOnlySlow{} runs fail only because they stop just outside the disc. Without relay, only robots within earshot of a pacemaker are recruited: \joinedNoRelay\% join a slug and \culNoRelay\% culminate, so although slugs still reach the lamp, nearly every run fails the half-swarm test. The relay is what recruits the swarm at these densities.
+\textbf{What the body is matters more than where it is.} The two other oracles change membership instead of geometry, and both lose. With the true COM of the touching component and no memory, only \succOracle\% of runs succeed and \keptOracle\% of joined robots are kept: when a robot loses contact for a moment, its ``body'' shrinks to itself and it gives up. The maps remember a robot for the message lifetime $T$, which carries the body through brief gaps. With the v2 oracle (slug-stage robots only), \succOracleSlug\% succeed: slug robots leave the mound without the robots that have not yet turned slug. So the map contributes membership with memory, and that is what the life cycle needs.
+
+\textbf{Communication and the relay.} With 0.5~Hz messages, \succSlow\% succeed (own maps better in \mcSlowOwn{} pairs, worse in \mcSlowOther, $p = \mcSlowP$; culminated share \dCulSlow{} points): slow maps join as many robots but keep fewer (\keptSlow\% vs.\ \keptOwn\%). Without the relay, \joinedNoRelay\% of robots join a slug and \succNoRelay\% of runs succeed; the relay is what recruits the swarm. The success threshold does not drive these conclusions (Table~\ref{tab:thresh}). Own maps beat touch only, slow messages and no relay at every front distance and culminated share, except at 3~$r$, where almost nothing succeeds because a fifth of the body must stand in the light before culmination starts. Against the exact-position oracle, the two are level at the lenient 30\% share and own maps lead at 50\% and 70\%. Ten seeds per size are too few to read a trend with $N$ (own-map success is \succOwnNTwenty, \succOwnNThirtyFive, \succOwnNFifty{} and \succOwnNEighty\% at $N = 20$, 35, 50 and 80), so we pool across sizes.
+
+\textbf{The rumor fix.} In \jumpRunsOwn{} of \runsOwn{} own-map runs, the v2 rumor rule would have dragged a migrating robot into a later cycle at least once; v3 refuses those adoptions (Sec.~\ref{sec:cycle}).
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{figures/fig_cycle_outcomes.png}
-  \caption{Life-cycle outcomes from starvation (10 seeds per bar). Left: runs that succeed. Middle: share of the swarm that culminated (mean $\pm$ 95\% CI). Right: distance from the culminating body's front to the lamp for each run; the dashed line is the edge of the lit disc. Own-map slugs stop near the edge by design (Sec.~\ref{sec:outcomes}).}
+  \caption{Life-cycle outcomes from starvation (10 seeds per bar, \cycleHorizon~s). Left: runs that succeed, with Wilson 95\% CIs. Middle: share of the swarm that culminated. Right: size of the first culminating body as a share of $N$ (mean $\pm$ 95\% CI).}
   \label{fig:cycle}
 \end{figure}
 
 \begin{table}[t]
   \centering\scriptsize
-  \caption{Life-cycle outcomes (means over 10 seeds). Generated from \texttt{cycle\_outcomes.json}.}
+  \caption{Life-cycle outcomes (means over 10 seeds). ``Kept'' is the share of robots that joined a slug and went on to culminate; ``First body'' is the size of the first culminating body as a share of $N$. Generated from \texttt{cycle\_outcomes.json}.}
   \label{tab:cycle}
-  \setlength{\tabcolsep}{4pt}
+  \setlength{\tabcolsep}{3pt}
   \input{generated/tab_cycle}
+\end{table}
+
+\begin{table}[t]
+  \centering\scriptsize
+  \caption{Runs (of 40) that succeed under other definitions of success: the first culminating body's front within 3, 5 or 7~$r$ of the lamp, and at least 30, 50 or 70\% of the swarm culminated.}
+  \label{tab:thresh}
+  \setlength{\tabcolsep}{4pt}
+  \input{generated/tab_thresh}
+\end{table}
+
+\subsection{What hardware will break}
+\label{sec:robust}
+
+Table~\ref{tab:robust} reruns the cycle at $N = 20$ and 50 with \robSeeds{} seeds under conditions the hardware is likely to impose, each paired with the default on the same seeds. \emph{Hearing.} If robots could hear while driving, \robHearAllTwenty{} and \robHearAllFifty{} of 20 runs would succeed; with deaf-while-driving microphones and the listening pauses of Sec.~\ref{sec:cycle}, \robDefTwenty{} and \robDefFifty; with deaf microphones and no pauses, only \robNoListenTwenty{} and \robNoListenFifty. The pauses recover much of what deafness costs (most of it at $N = 20$, about half at $N = 50$), and hearing is the first thing to measure on a moving robot. \emph{Pairing error}, now modeled as a wrong ID that persists for the whole contact and names a nearby robot, at 1, 2 and 5\% changes the culminated share by no more than its paired CI at either size. The life cycle is more tolerant than the map-error figures of Sec.~\ref{sec:mapquality} suggest, because a misnamed neighbor is usually still in the body. \emph{Message loss} of 60\% and a slower slug onset (30~s settle time) cost a few points at most. \emph{An unlimited light range} helps at $N = 50$ (\robNoLimFifty{} of 20), where a 60~$r$ lamp is out of sight from parts of the arena.
+
+\begin{table}[t]
+  \centering\scriptsize
+  \caption{Life cycle under hardware-motivated conditions (20 seeds; $\Delta$ is the paired change in culminated share, percentage points, $\pm$ 95\% CI). Generated from \texttt{cycle\_robust.json}.}
+  \label{tab:robust}
+  \setlength{\tabcolsep}{3pt}
+  \input{generated/tab_robust}
 \end{table}
 
 \section{A buildable starting point}
@@ -317,7 +349,7 @@ Where the maps do show is in \emph{where} the slug stops. The oracle culminates 
 
 We designed a first robot that needs no custom electronics. Four N20 gearmotors with quadrature encoders drive 48~mm mecanum wheels. The touch skin is a foam bumper ring, 5--10~mm thick, over eight Velostat pressure strips read through one analog multiplexer; the v4 simulation's 0.08~$r$ skin matches it. An ESP32-S3 development board runs the behavior; a ring of addressable LEDs shows the robot's mode. Parts cost about \$121 per robot in the camera-assisted build, where an overhead camera supplies the COM and target while the touch rules are validated on real contact forces, and about \$164 in the decentralized build, which adds an IMU, two I$^2$S microphones, a buzzer, four light sensors and a floor sensor. The v1 review found errors in the hardware document (a pin conflict, single-channel encoders that broke position hold, an unprotected battery, a power budget that applied converter losses to the motors, and a camera tag too small to detect); all are corrected, and the battery estimate is now about 1.4~h of light driving and roughly 50 minutes of pushing, both unmeasured.
 
-The hardware has one number to beat before it can run the decentralized cycle: the pairing error of Sec.~\ref{sec:mapquality}. We suggest measuring it first, on persistent contacts, with radio pairing; if it is too high, an active handshake (each robot wiggles or blinks its ID and neighbors correlate it on the matching sector) keeps the channel touch-based.
+Three numbers decide whether the hardware can run the decentralized cycle, and the simulations say what each must be. \emph{Hearing}: can a robot detect a click while stopped next to running neighbors, and how long must it pause? The cycle needs pauses of about 1.5~s every few seconds (Sec.~\ref{sec:robust}). \emph{Pairing error}: the cycle tolerated 5\% in simulation; measure it on persistent contacts with radio pairing, and if it is too high, an active handshake (each robot wiggles or blinks its ID and neighbors correlate it on the matching sector) keeps the channel touch-based. \emph{Radio airtime}: about \kneeFiftyFour~Hz of gossip for 50 robots, sent as broadcasts of changed entries rather than one message per contact. \texttt{hardware/DESIGN.md} also budgets compass alignment, a 5$^\circ$ per-robot bias in the simulation.
 
 \begin{figure}[t]
   \centering
@@ -330,28 +362,26 @@ The hardware has one number to beat before it can run the decentralized cycle: t
 \section{Limitations and open questions}
 \label{sec:limits}
 
-Everything here is simulated with toy physics. Real mecanum robots slide sideways when pushed, Velostat drifts, bumpers meet at seams, and sound echoes; none of this has been measured. The simulations show which rules produce which behaviors, not how a real swarm will perform. The slug is shaped the wrong way round, interior robots brake where real cells crawl, and the stalk is a gesture. Rumors are trusted blindly, so one faulty robot could end everyone's cycle. And we do not show a task in which the collective beats a single robot: the slug crawls at a fifth of a robot's wheel speed. What a touch-first collective \emph{could} offer is a body that holds together where line of sight fails, a shared map no single robot can build, and pushing power; testing any of these is future work.
+Everything here is simulated with toy physics. Real mecanum robots slide sideways when pushed, Velostat drifts, bumpers meet at seams, and sound echoes; none of this has been measured. The hearing, pairing and light models are our best guesses at what the hardware will impose, not measurements. The slug is shaped the wrong way round, interior robots brake where real cells crawl, signalling stops at slug onset although the real tip keeps pulsing, and the stalk-to-spore ratio is not regulated. Rumors are trusted from any robot in the same cycle, so one faulty robot could still end a slug early. All outcome runs start from a starving swarm, so the feeding stage is not part of any reported number. We do not show a task in which the collective beats a single robot: a robot that steers to the lamp on its own gets there faster than the slug. BEECLUST-style aggregation at the lamp, without maps, is the obvious baseline for any functional claim, and we have not run it. What a touch-first collective \emph{could} offer is a body that holds together where line of sight fails, a shared map no single robot can build, and pushing power; testing any of these is future work.
 
 Open questions, numbered so they can be claimed (the same list is in \texttt{AGENTS.md}):
 \begin{enumerate}[leftmargin=1.6em]
-  \item \textbf{Pairing error on hardware.} Measure it on persistent contacts and compare with Fig.~\ref{fig:maps}.
+  \item \textbf{Hearing on the move,} pairing error and airtime on hardware (Sec.~\ref{sec:hardware}).
   \item \textbf{Bench numbers.} Force per sector, bump-to-bump drift and mecanum pushability, fed back into the skin, noise, threshold and brake parameters.
-  \item \textbf{Recruitment and fragmentation.} A third of the swarm never joins a slug, and several pacemakers make several slugs. What sets the number of centers and the share recruited, and can a faster center reliably win, as in the organism?
-  \item \textbf{The stalk as infrastructure.} A relay line or landmark left behind, with a regulated stalk-to-spore ratio.
-  \item \textbf{Interior crawling.} Let interior robots push toward the tip, and see whether speed stops falling with size.
-  \item \textbf{Rumor robustness.} Accept stage changes only from recently touched robots or a quorum.
-  \item \textbf{Scaling past 100 robots,} sending only changed entries.
-  \item \textbf{A task where the collective wins.}
-  \item \textbf{Port the brain to C++} and replay recorded observations against it.
+  \item \textbf{Why exact positions do not help.} Is the maps' smoothing an advantage, and can a filter on the oracle recover it?
+  \item \textbf{Recruitment and fragmentation.} About a third of the swarm never joins a slug, and several pacemakers make several slugs. Can a faster center reliably win, and can the slug tip keep recruiting?
+  \item \textbf{Separate $h$ from $N$} in the scaling law, with bodies that stay elongated (a corridor arena).
+  \item \textbf{A BEECLUST baseline} and a task where the collective wins: moving through clutter, pushing, or a shared map.
+  \item \textbf{Rumor robustness,} interior crawling, scaling past 100 robots, and a C++ port of the brain with a replay test.
 \end{enumerate}
 
 \section{Conclusion}
 
-A swarm whose only shared medium is physical contact can build private maps of its own body good enough to steer a migrating slug as well as an oracle does, and the message rate those maps need roughly follows a simple hop-count law. Wrapped in a life cycle that now runs in the organism's order (starve, relay, stream, migrate to light, culminate, scatter), slugs reach the light in most runs, but only about half the swarm comes along, and the reason is recruitment and fragmentation, not the maps. The repository includes a brief for AI agents and a review guide, so that a reader can hand the whole project to an agent and keep going.
+Robots that steer on maps built only from contact can carry a slime-mold life cycle from starvation to dispersal in about three runs in four, against almost never when they steer on touch alone. The maps' value is not precise geometry, which an oracle does not improve on, but a remembered sense of which robots belong to the body. The message rate those maps need falls with the message lifetime and grows sublinearly with body size, which gives hardware a budget. Hearing while moving, not pairing error, is the assumption the simulated cycle leans on most, and it is the first thing a build should test. The repository includes a brief for AI agents and a review guide, so that a reader can hand the whole project to an agent and keep going.
 
 \section*{Note on AI collaboration}
 
-The idea, its motivation, and all design decisions and direction are the human author's. Claude Opus 5.5 (Anthropic), running at medium reasoning effort, implemented the simulations, experiment harness, tests and figures, drafted the hardware design and this text under the human author's direction, and checked references. Version 1 was reviewed by six further instances of the same model with no memory of building it; their reviews are published unedited, and this version is our answer to them. That loop, build, review with fresh agents, revise, took days rather than months. We list the AI as a collaborator because that is an accurate description of how the work was done, and because cheap iteration changes which ideas are worth sharing: an idea can now be tried, criticized and tried again before anyone decides whether it deserves a lab.
+The idea, its motivation, and all design decisions and direction are the human author's. Claude Opus 5.5 (Anthropic), running at medium reasoning effort, implemented the simulations, experiment harness, tests and figures, drafted the hardware design and this text under the human author's direction, and checked references. Each version was reviewed by six further instances of the same model with no memory of building it; their reviews are published unedited, and this version is our answer to the latest round. In this repository the loop (revise, review with fresh agents, score) runs recursively, with the score of every iteration recorded in \texttt{SCORES.md}. The reviewers share the implementer's model, so the loop is a rehearsal for human review, not a substitute. We list the AI as a collaborator because that is an accurate description of how the work was done, and because cheap iteration changes which ideas are worth sharing: an idea can now be tried, criticized and tried again before anyone decides whether it deserves a lab.
 
 \section*{Acknowledgments}
 The idea behind this project took shape while V.S. was an undergraduate researcher in Magnus Egerstedt's lab~\cite{egerstedt_robotecology}.
@@ -389,18 +419,33 @@ Values from \texttt{P} in \texttt{sims/v4-relay-cycle.html}; physical values for
     Message rate $f$, loss $p$, lifetime $T$ & 5 Hz, 10\%, 4 s & & Touch gossip \\
     Compass drift & 0.5 deg/$\sqrt{\mathrm{s}}$ & & Heading random walk \\
     Clock rate error, encoder noise & 1\%, 3\% & & Per robot \\
-    Lit disc radius, arrival distance & 5, 4 $r$ & 0.5, 0.4 m & Culmination \\
+    Lit disc radius, culmination share & 5 $r$, 20\% & 0.5 m & Culmination \\
+    Light range & 60 $r$ & 6 m & Lamp visible within \\
+    Deaf above; move, listen bursts & 0.3 $r$/s; 2, 1.5 s & 30 mm/s & Stop to hear \\
+    Compass bias at power-up & 5$^\circ$ s.d. & & Per robot \\
     Stalk share, stalk time, spore spread & 20\%, 20 s, 12 $r$ & & Dispersal \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-\section{What changed from v1}
+\section{The tail-lag trade-off (idealized simulation)}
+\label{app:lag}
 
-Every review item and its answer is in \texttt{reviews/RESPONSE.md}. In short: a sensing contract with a test; global reads removed (food positions, the head vector to the target, perfect spore odometry, the swarm size, the global clock, wall positions, food-existence checks); starvation-triggered relay aggregation; an $N$-free slug onset; a lamp as dispersal site; a stalk/spore split; thin skin, touch noise, pairing error and clock error; ten seeds with confidence intervals; outcome metrics; a tested scaling law; related work and a novelty statement; \texttt{amssymb}; and the hardware errata. The v1 simulations are kept for comparison.
+With these rules a packed blob migrates toward a target: interior robots hold, edge robots crawl forward and settle at the front, and the back peels away. Tail lag trades speed for shape (Fig.~\ref{fig:slug}). \emph{This figure comes from the v1 simulation, with the true COM, unicycle robots, a target at infinity and the old 0.35~$r$ skin}, and it isolates the rules from the maps; Sec.~\ref{sec:slugmaps} measures the slug on the robots' own maps instead. With no lag the blob stays round (length/width \vOneLWNoLag) and moves at \vOneSpeedNoLag\% of a single robot's wheel speed. At a lag of 0.95 it stretches into a teardrop (length/width \vOneLWLagHigh) with a head about \vOneHeadTail{} times as wide as its tail, and slows to \vOneSpeedLagHigh\% of wheel speed. A ``round'' preset without the asymmetry moves broadside, wider than it is long. A real slug is the other way round: narrow at the tip, wider behind~\cite{kessin2001dictyostelium}. Ours is a teardrop because packing the front is what the contact rules can do; we flag it rather than claim it.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_slug_tradeoff.png}
+  \caption{Tail lag trades speed for shape (v1 simulation: true COM, unicycle robots, 60 robots, 10 seeds each, mean $\pm$ sample s.d., measured over 110~s of travel). Dashed line: the symmetric ``round'' preset.}
+  \label{fig:slug}
+\end{figure}
+
+\section{What changed across versions}
+
+v2 (in \texttt{slugbot\_redux}) answered the v1 review with a sensing contract and test, starvation-triggered relay aggregation, an $N$-free slug onset, a lamp as dispersal site, a stalk/spore split, outcome metrics and a scaling sweep. v3, iteration~\iterNo, answers the v2 review (\texttt{reviews/iter\_00/}): the rumor rule no longer pulls a migrating robot into a later cycle; the oracle changes only geometry, with two membership oracles and a touch-only arm as controls; comparisons are paired, with a threshold sweep; the slug metric is measured on the largest body; the scaling law is refitted with free exponents and tested on held-out points; microphones go deaf while driving and robots pause to listen; the lamp has a finite range and quantized intensity, and the no-light fallback carries no information; pairing errors persist per contact and name nearby robots, and messages follow the paired ID; the brain gets a frozen parameter whitelist without $N$; robots start with a compass bias; culmination needs a fifth of the map in the light; spores and stalk lie dormant until food; related work adds BEECLUST, pulse-coupled oscillators, cockroach aggregation and cooperative localization. Every item and its answer is in \texttt{reviews/RESPONSE.md}.
 
 \section{Using the repository with an AI agent}
 
-The repository (\url{https://github.com/CorelliaLab/slugbot_redux}) contains four single-file simulations, a headless harness that runs their own code in Node.js, the sweeps and plotting scripts behind every figure, table and in-text number, the tests, the hardware design, and \texttt{AGENTS.md}. That file states the sensing contract, the rules, the house conventions and the open questions. Pointing a coding agent at the repository and asking it to read \texttt{AGENTS.md} first is the intended way in.
+The repository (\url{https://github.com/CorelliaLab/slugbot_recursive}) contains four single-file simulations, a headless harness that runs their own code in Node.js, the sweeps and plotting scripts behind every figure, table and in-text number, the tests, the hardware design, and \texttt{AGENTS.md}. That file states the sensing contract, the rules, the house conventions and the open questions. Pointing a coding agent at the repository and asking it to read \texttt{AGENTS.md} first is the intended way in.
 
 \end{document}

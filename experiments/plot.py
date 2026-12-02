@@ -124,27 +124,37 @@ def fig_slug():
 # ---------------- Table: v4 slug on own maps vs oracle ----------------
 def tab_slug4():
     rows = load("slug_maps_vs_oracle")
-    out = [r"\begin{tabular}{@{}r l r r r r@{}}", r"\toprule",
-           r"$N$ & Skin & \multicolumn{2}{c}{Speed / wheel speed} & \multicolumn{2}{c}{Length / width} \\",
-           r"\cmidrule(lr){3-4}\cmidrule(l){5-6}", r" & & Own maps & Oracle & Own maps & Oracle \\", r"\midrule"]
+    deg = lambda r: bool(r.get("extra")) or r.get("mhz") == 0.25
+    arms = [("Own maps", lambda r: not r["oracle"] and not deg(r)), ("Oracle", lambda r: r["oracle"]), ("Degraded maps", lambda r: deg(r))]
+    out = [r"\begin{tabular}{@{}r l l r r r@{}}", r"\toprule",
+           r"$N$ & Skin & COM from & Speed / wheel speed & Length / width & Share in largest body \\", r"\midrule"]
     for n in (10, 20, 50):
         for skin in (0.08, 0.35):
-            cell = []
-            for key, f in (("speedFrac", "{:.3f}"), ("LW", "{:.2f}")):
-                for orc in (False, True):
-                    v = [r[key] for r in rows if r["n"] == n and r["skin"] == skin and r["oracle"] == orc]
-                    cell.append(f"{f.format(mean(v))} $\\pm$ {f.format(ci(v))}")
-            out.append(f"{n} & {skin:.2f} r & " + " & ".join(cell) + r" \\")
-    out += [r"\bottomrule", r"\end{tabular}"]
+            for lab, f in arms:
+                v = [r for r in rows if r["n"] == n and r["skin"] == skin and f(r)]
+                if not v:
+                    continue
+                c = lambda k, fm: f"{fm.format(mean([r[k] for r in v]))} $\\pm$ {fm.format(ci([r[k] for r in v]))}"
+                out.append(f"{n} & {skin:.2f} r & {lab} & {c('speedFrac', '{:.3f}')} & {c('LW', '{:.2f}')} & {c('bodyShare', '{:.2f}')} \\\\")
+        out.append(r"\addlinespace")
+    out[-1] = r"\bottomrule"
+    out.append(r"\end{tabular}")
     (GEN / "tab_slug4.tex").write_text("\n".join(out) + "\n")
-    g = lambda n, sk, o, k: [r[k] for r in rows if r["n"] == n and r["skin"] == sk and r["oracle"] == o]
-    num("vFourSpeedOwn", mean(g(50, 0.08, False, "speedFrac")), "{:.3f}")
-    num("vFourSpeedOracle", mean(g(50, 0.08, True, "speedFrac")), "{:.3f}")
-    num("vFourLWOwn", mean(g(50, 0.08, False, "LW")))
-    num("vFourLWOracle", mean(g(50, 0.08, True, "LW")))
-    num("vFourLWOwnThick", mean(g(50, 0.35, False, "LW")))
-    num("vFourSpeedOwnThick", mean(g(50, 0.35, False, "speedFrac")), "{:.3f}")
-    num("vFourHTOwn", mean(g(50, 0.08, False, "headTail")))
+    g = lambda n, sk, f, k: [r[k] for r in rows if r["n"] == n and r["skin"] == sk and f(r)]
+    own, orc, dg = arms[0][1], arms[1][1], arms[2][1]
+    num("vFourSpeedOwn", mean(g(50, 0.08, own, "speedFrac")), "{:.3f}")
+    num("vFourSpeedOracle", mean(g(50, 0.08, orc, "speedFrac")), "{:.3f}")
+    num("vFourSpeedDeg", mean(g(50, 0.08, dg, "speedFrac")), "{:.3f}")
+    num("vFourBodyOwn", 100 * mean(g(50, 0.08, own, "bodyShare")), "{:.0f}")
+    num("vFourBodyOracle", 100 * mean(g(50, 0.08, orc, "bodyShare")), "{:.0f}")
+    num("vFourBodyDeg", 100 * mean(g(50, 0.08, dg, "bodyShare")), "{:.0f}")
+    num("vFourBodyDegTwenty", 100 * mean(g(20, 0.08, dg, "bodyShare")), "{:.0f}")
+    num("vFourBodyOwnTen", 100 * mean(g(10, 0.08, own, "bodyShare")), "{:.0f}")
+    num("vFourLWOwn", mean(g(50, 0.08, own, "LW")))
+    num("vFourLWOracle", mean(g(50, 0.08, orc, "LW")))
+    num("vFourLWOwnThick", mean(g(50, 0.35, own, "LW")))
+    num("vFourSpeedOwnThick", mean(g(50, 0.35, own, "speedFrac")), "{:.3f}")
+    num("vFourHTOwn", mean(g(50, 0.08, own, "headTail")))
 
 
 # ---------------- Fig: map quality vs comms and sensing ----------------
@@ -201,97 +211,157 @@ def knee(xs, ys, level=0.9):
     return None
 
 
+def _lsq(X, y):
+    import numpy as np
+    X = np.asarray(X, float); y = np.asarray(y, float)
+    b, *_ = np.linalg.lstsq(X, y, rcond=None)
+    res = y - X @ b
+    r2 = 1 - (res @ res) / (((y - y.mean()) ** 2).sum())
+    return b, r2
+
+
 def fig_scaling():
+    import numpy as np
     rows = load("scaling")
-    p = rows[0]["loss"] / 100
-    combos = sorted({(r["n"], r["ttl"]) for r in rows})
+    main = [r for r in rows if r.get("elong", 1) == 1 and r["loss"] == 10]
+    held = [r for r in rows if not (r.get("elong", 1) == 1 and r["loss"] == 10)]
+    def knees(sub_rows, keyf):
+        out = []
+        for key in sorted({keyf(r) for r in sub_rows}):
+            sub = [r for r in sub_rows if keyf(r) == key]
+            xs, m, _ = agg(sub, "complete", "mhz")
+            k = knee(xs, m)
+            out.append((key, mean([r["hop"] for r in sub]), sub[0]["loss"] / 100, k, xs, m))
+        return out
+    K = knees(main, lambda r: (r["n"], r["ttl"]))
+    H = knees(held, lambda r: (r["n"], r["ttl"], r["loss"], r.get("elong", 1)))
     fig, axs = plt.subplots(1, 2, figsize=(6.8, 2.8))
-    colors = {20: GOLD, 50: TEAL, 100: PLUM}
+    colors = {20: GOLD, 35: SLATE, 50: TEAL, 100: PLUM}
     styles = {2: ":", 4: "-", 8: "--"}
-    pts = []
-    for n, T in combos:
-        sub = [r for r in rows if r["n"] == n and r["ttl"] == T]
-        xs, m, _ = agg(sub, "complete", "mhz")
-        axs[0].plot(xs, [100 * v for v in m], color=colors[n], ls=styles[T], marker="o", ms=2.5, lw=1.2, label=f"N={n}, T={T:g} s")
-        h = mean([r["hop"] for r in sub])
-        k = knee(xs, m)
-        if k is not None:
-            pts.append((n, T, h, h / (2 * T * (1 - p)), k))
+    for (n, T), h, p, k, xs, m in K:
+        axs[0].plot(xs, [100 * v for v in m], color=colors[n], ls=styles[T], marker="o", ms=2.2, lw=1.1, label=f"N={n}, T={T:g} s")
     axs[0].axhline(90, color=MUTED, lw=0.8, ls="--")
     axs[0].set_xscale("log"); axs[0].set_xticks([0.25, 0.5, 1, 2, 4]); axs[0].set_xticklabels(["0.25", "0.5", "1", "2", "4"]); axs[0].xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
     axs[0].set_xlabel("Message rate f (Hz)"); axs[0].set_ylabel("Map complete (%)")
-    axs[0].legend(fontsize=6, ncol=1, loc="lower right")
+    axs[0].legend(fontsize=5.2, ncol=2, loc="lower right")
     axs[0].set_title("Completeness collapses below a knee")
-    if pts:
-        pred = [q[3] for q in pts]; meas = [q[4] for q in pts]
-        slope = sum(a * b for a, b in zip(pred, meas)) / sum(a * a for a in pred)  # least squares through the origin
-        ss_res = sum((b - slope * a) ** 2 for a, b in zip(pred, meas)); mb = mean(meas)
-        ss_tot = sum((b - mb) ** 2 for b in meas)
-        r2 = 1 - ss_res / ss_tot if ss_tot > 0 else float("nan")
-        for n, T, h, pr, k in pts:
-            axs[1].plot(pr, k, marker={2: "^", 4: "o", 8: "s"}[T], color=colors[n], ms=5, ls="none")
-        lim = max(max(pred), max(meas)) * 1.15
-        axs[1].plot([0, lim], [0, slope * lim], color=INK, lw=1)
-        axs[1].plot([0, lim], [0, lim], color=MUTED, lw=0.8, ls="--")
-        axs[1].set_xlim(0, lim); axs[1].set_ylim(0, lim)
-        axs[1].set_xlabel(r"Predicted $h\,/\,(2T(1-p))$ (Hz)"); axs[1].set_ylabel("Measured knee (Hz)")
-        axs[1].set_title(f"Knee ≈ {slope:.2f} × prediction (R² = {r2:.2f})")
-        num("scaleSlope", slope); num("scaleRtwo", r2); num("scaleCount", str(len(pts)))
-        num("hopFifty", mean([q[2] for q in pts if q[0] == 50]), "{:.1f}")
-        num("hopTwenty", mean([q[2] for q in pts if q[0] == 20]), "{:.1f}")
-        num("hopHundred", mean([q[2] for q in pts if q[0] == 100]), "{:.1f}")
-        kf = [q for q in pts if q[0] == 50 and q[1] == 4]
-        if kf:
-            num("kneeFiftyFour", kf[0][4]); num("predFiftyFour", kf[0][3])
-        tab = [r"\begin{tabular}{@{}r r r r r@{}}", r"\toprule", r"$N$ & $T$ (s) & Hop eccentricity $h$ & Predicted (Hz) & Measured knee (Hz) \\", r"\midrule"]
-        for n, T, h, pr, k in pts:
-            tab.append(f"{n} & {T:g} & {h:.1f} & {pr:.2f} & {k:.2f} \\\\")
-        tab += [r"\bottomrule", r"\end{tabular}"]
-        (GEN / "tab_scaling.tex").write_text("\n".join(tab) + "\n")
-    fig.tight_layout()
-    fig.savefig(FIG / "fig_scaling.png")
-    plt.close(fig)
+    fit = [(n, T, h, p, k) for (n, T), h, p, k, _, _ in K if k is not None]
+    lk = np.log([q[4] for q in fit]); lh = np.log([q[2] for q in fit]); lT = np.log([q[1] for q in fit]); lN = np.log([q[0] for q in fit])
+    one = np.ones(len(fit))
+    bF, r2F = _lsq(np.c_[one, lh, lT], lk)                      # free exponents: k = A h^b T^c
+    bT, r2T = _lsq(np.c_[one, lT], lk)                          # T only
+    bN, r2N = _lsq(np.c_[one, lN, lT], lk)                      # N instead of h
+    lin = np.log([q[2] / (2 * q[1] * (1 - q[3])) for q in fit])
+    cL = float(np.mean(lk - lin)); r2L = 1 - ((lk - lin - cL) ** 2).sum() / ((lk - lk.mean()) ** 2).sum()   # v2 law: k = C h/(2T(1-p))
+    sq = np.log([math.sqrt(q[2]) / (q[1] * (1 - q[3])) for q in fit])
+    cS = float(np.mean(lk - sq)); r2S = 1 - ((lk - sq - cS) ** 2).sum() / ((lk - lk.mean()) ** 2).sum()   # sqrt(h)/T
+    pred = lambda h, T, p: math.exp(bF[0]) * h ** bF[1] * T ** bF[2]
+    for n, T, h, p, k in fit:
+        axs[1].plot(pred(h, T, p), k, marker={2: "^", 4: "o", 8: "s"}[T], color=colors[n], ms=5, ls="none")
+    herr = []
+    for (n, T, loss, el), h, p, k, _, _ in H:
+        if k is None:
+            continue
+        pk = pred(h, T, p) * (1 - 0.1) / (1 - p)  # main grid has 10% loss; held-out loss levels test the 1/(1-p) factor
+        herr.append((n, T, loss, el, h, pk, k))
+        axs[1].plot(pk, k, marker="*", color=RUST, ms=8, ls="none")
+    allv = [pred(q[2], q[1], q[3]) for q in fit] + [q[4] for q in fit] + [x[5] for x in herr] + [x[6] for x in herr]
+    lim = max(allv) * 1.15
+    axs[1].plot([0, lim], [0, lim], color=MUTED, lw=0.8, ls="--")
+    axs[1].set_xlim(0, lim); axs[1].set_ylim(0, lim)
+    axs[1].set_xlabel(r"Fitted $A\,h^{b}\,T^{c}/(1-p)$ (Hz)"); axs[1].set_ylabel("Measured knee (Hz)")
+    axs[1].set_title(f"Free fit: h^{bF[1]:.2f} T^{bF[2]:.2f}; stars held out")
+    fig.tight_layout(); fig.savefig(FIG / "fig_scaling.png"); plt.close(fig)
+    num("scaleCount", str(len(fit))); num("scaleExpH", bF[1]); num("scaleExpT", bF[2]); num("scaleRtwoFree", r2F)
+    num("scaleRtwoT", r2T); num("scaleRtwoLin", r2L); num("scaleRtwoSqrt", r2S); num("scaleRtwoN", r2N); num("scaleExpN", bN[1])
+    num("scaleHeldCount", str(len(herr)))
+    if herr:
+        rel = [abs(x[6] - x[5]) / x[6] for x in herr]
+        num("scaleHeldErr", 100 * mean(rel), "{:.0f}"); num("scaleHeldErrMax", 100 * max(rel), "{:.0f}")
+        el = [x for x in herr if x[3] > 1]
+        if el:
+            num("scaleHeldHopMax", max(x[4] for x in el), "{:.1f}")
+    num("hopTwenty", mean([q[2] for q in fit if q[0] == 20]), "{:.1f}")
+    num("hopFifty", mean([q[2] for q in fit if q[0] == 50]), "{:.1f}")
+    num("hopHundred", mean([q[2] for q in fit if q[0] == 100]), "{:.1f}")
+    kf = [q for q in fit if q[0] == 50 and q[1] == 4]
+    if kf:
+        num("kneeFiftyFour", kf[0][4])
+    tab = [r"\begin{tabular}{@{}r r r r r r@{}}", r"\toprule", r"$N$ & $T$ (s) & Loss & Blob aspect & Hop eccentricity $h$ & Measured knee (Hz) \\", r"\midrule"]
+    for n, T, h, p, k in fit:
+        tab.append(f"{n} & {T:g} & {100*p:.0f}\\% & 1 & {h:.1f} & {k:.2f} \\\\")
+    tab.append(r"\midrule")
+    for n, T, loss, el, h, pk, k in herr:
+        tab.append(f"{n} & {T:g} & {loss}\\% & {el:g} & {h:.1f} & {k:.2f} (fit {pk:.2f}) \\\\")
+    tab += [r"\bottomrule", r"\end{tabular}"]
+    (GEN / "tab_scaling.tex").write_text("\n".join(tab) + "\n")
 
 
 # ---------------- Fig + table: life-cycle outcomes ----------------
-CONDS = [("default", "Own maps", TEAL), ("oracle", "Oracle", INK), ("slowcomms", "0.5 Hz messages", GOLD), ("norelay", "No relay", RUST)]
+CONDS = [("default", "Own maps", TEAL), ("oraclepos", "Oracle: exact positions", INK), ("oracle", "Oracle: touching body, no memory", RUST), ("oracleslug", "Oracle: slug robots only (v2)", PLUM), ("nomap", "Touch only, no map", SLATE), ("slowcomms", "0.5 Hz messages", GOLD), ("norelay", "No relay", "#b08a5a")]
+
+
+def binom_two_sided(k, n):
+    """Exact two-sided sign/McNemar test p-value for k of n discordant pairs."""
+    if n == 0:
+        return 1.0
+    from math import comb
+    tail = sum(comb(n, i) for i in range(0, min(k, n - k) + 1)) / 2 ** n
+    return min(1.0, 2 * tail)
+
+
+def paired(rows, a, b, key):
+    """Pair runs of conditions a and b by (n, seed). Returns list of (va, vb)."""
+    A = {(r["n"], r["seed"]): r for r in rows if r["cond"] == a}
+    B = {(r["n"], r["seed"]): r for r in rows if r["cond"] == b}
+    return [(key(A[k]), key(B[k])) for k in sorted(A) if k in B]
+
+
+def succ_at(r, front=5.0, share=0.5):
+    return r["frontDist"] is not None and r["frontDist"] <= front and r["culminatedFrac"] >= share
 
 
 def fig_cycle():
     rows = load("cycle_outcomes")
     sizes = sorted({r["n"] for r in rows})
-    fig, axs = plt.subplots(1, 3, figsize=(7.0, 2.5))
-    w = 0.2
-    for k, (cond, lab, col) in enumerate(CONDS):
-        xs = [i + (k - 1.5) * w for i in range(len(sizes))]
-        succ = [100 * mean([1.0 if r["success"] else 0.0 for r in rows if r["n"] == n and r["cond"] == cond]) for n in sizes]
-        axs[0].bar(xs, succ, width=w, color=col, label=lab)
+    conds = [c for c in CONDS if any(r["cond"] == c[0] for r in rows)]
+    allconds = conds
+    conds = [c for c in conds if c[0] != "oracle"]  # the memoryless oracle is in the tables, not the figure
+    fig, axs = plt.subplots(1, 3, figsize=(7.0, 2.6))
+    w = 0.8 / len(conds)
+    for k, (cond, lab, col) in enumerate(conds):
+        xs = [i + (k - (len(conds) - 1) / 2) * w for i in range(len(sizes))]
+        ks = [sum(1 for r in rows if r["n"] == n and r["cond"] == cond and r["success"]) for n in sizes]
+        ns = [sum(1 for r in rows if r["n"] == n and r["cond"] == cond) for n in sizes]
+        lo_hi = [wilson(a, b) for a, b in zip(ks, ns)]
+        y = [100 * a / b for a, b in zip(ks, ns)]
+        axs[0].bar(xs, y, width=w, color=col, label=lab)
+        axs[0].errorbar(xs, y, yerr=[[100 * (a / b - l) for (l, h), a, b in zip(lo_hi, ks, ns)], [100 * (h - a / b) for (l, h), a, b in zip(lo_hi, ks, ns)]], ls="none", color=MUTED, lw=0.7, capsize=1.5)
         cul = [[r["culminatedFrac"] for r in rows if r["n"] == n and r["cond"] == cond] for n in sizes]
-        axs[1].errorbar(xs, [100 * mean(c) for c in cul], yerr=[100 * ci(c) for c in cul], color=col, marker="o", ms=3.5, ls="none", capsize=2)
-        fd = [[r["frontDist"] for r in rows if r["n"] == n and r["cond"] == cond and r["frontDist"] is not None] for n in sizes]
-        for x, f in zip(xs, fd):
-            axs[2].plot([x] * len(f), f, marker="o", ms=2.2, ls="none", color=col, alpha=0.65)
+        axs[1].errorbar(xs, [100 * mean(c) for c in cul], yerr=[100 * ci(c) for c in cul], color=col, marker="o", ms=3.2, ls="none", capsize=2)
+        bf = [[r["bodyFrac"] for r in rows if r["n"] == n and r["cond"] == cond] for n in sizes]
+        axs[2].errorbar(xs, [100 * mean(c) for c in bf], yerr=[100 * ci(c) for c in bf], color=col, marker="s", ms=3, ls="none", capsize=2)
     for a in axs:
-        a.set_xticks(range(len(sizes))); a.set_xticklabels([str(n) for n in sizes]); a.set_xlabel("Swarm size N")
-    axs[0].set_ylabel("Runs that succeed (%)"); axs[0].set_ylim(0, 105); axs[0].set_title("Success")
-    axs[1].set_ylabel("Swarm that culminated (%)"); axs[1].set_ylim(0, 105); axs[1].set_title("Who made it")
-    axs[2].axhline(load_site_r(), color=MUTED, ls="--", lw=0.8)
-    axs[2].set_ylabel("Front to lamp at culmination (r)"); axs[2].set_title("Where it culminated")
-    axs[0].legend(fontsize=6.5, loc="upper left", bbox_to_anchor=(0, 1.0))
-    fig.tight_layout()
+        a.set_xticks(range(len(sizes))); a.set_xticklabels([str(n) for n in sizes]); a.set_xlabel("Swarm size N"); a.set_ylim(0, 105)
+    axs[0].set_ylabel("Runs that succeed (%)"); axs[0].set_title("Success (Wilson 95% CI)")
+    axs[1].set_ylabel("Swarm that culminated (%)"); axs[1].set_title("Who made it")
+    axs[2].set_ylabel("First culminating body (% of N)"); axs[2].set_title("Size of the first body")
+    fig.legend(*axs[0].get_legend_handles_labels(), fontsize=6.5, loc="lower center", ncol=3, bbox_to_anchor=(0.5, -0.02))
+    fig.tight_layout(rect=(0, 0.12, 1, 1))
     fig.savefig(FIG / "fig_cycle_outcomes.png")
     plt.close(fig)
-    # table
     keys = [("success", "Success", lambda v: f"{100 * mean([1.0 if x else 0.0 for x in v]):.0f}\\%"),
             ("culminatedFrac", "Culminated", lambda v: f"{100 * mean(v):.0f}\\%"),
-            ("joinedFrac", "Joined a slug", lambda v: f"{100 * mean(v):.0f}\\%"),
-            ("maxSlugs", "Slugs formed", lambda v: f"{mean(v):.1f}"),
-            ("frontDist", "Front to lamp (r)", lambda v: f"{mean(v):.1f}"),
-            ("arrival", "COM to lamp (r)", lambda v: f"{mean(v):.1f}"),
-            ("tGrow", "Culmination (s)", lambda v: f"{mean(v):.0f}")]
+            ("joinedFrac", "Joined", lambda v: f"{100 * mean(v):.0f}\\%"),
+            ("retention", "Kept", lambda v: f"{100 * mean(v):.0f}\\%"),
+            ("bodyFrac", "First body", lambda v: f"{100 * mean(v):.0f}\\%"),
+            ("maxSlugs", "Slugs", lambda v: f"{mean(v):.1f}"),
+            ("frontDist", "Front (r)", lambda v: f"{mean(v):.1f}"),
+            ("tGrow", "Culm.\\ (s)", lambda v: f"{mean(v):.0f}")]
+    conds = allconds
     out = [r"\begin{tabular}{@{}l r " + "r " * len(keys) + "@{}}", r"\toprule",
            "Condition & $N$ & " + " & ".join(k[1] for k in keys) + r" \\", r"\midrule"]
-    for cond, lab, _ in CONDS:
+    for cond, lab, _ in conds:
         for n in sizes:
             sub = [r for r in rows if r["n"] == n and r["cond"] == cond]
             cells = []
@@ -303,26 +373,88 @@ def fig_cycle():
     out[-1] = r"\bottomrule"
     out.append(r"\end{tabular}")
     (GEN / "tab_cycle.tex").write_text("\n".join(out) + "\n")
-    for cond, nm in (("default", "Own"), ("oracle", "Oracle"), ("slowcomms", "Slow"), ("norelay", "NoRelay")):
+    for cond, nm in (("default", "Own"), ("oraclepos", "OraclePos"), ("oracle", "Oracle"), ("oracleslug", "OracleSlug"), ("slowcomms", "Slow"), ("norelay", "NoRelay"), ("nomap", "NoMap")):
         sub = [r for r in rows if r["cond"] == cond]
+        if not sub:
+            continue
         num(f"succ{nm}", 100 * mean([1.0 if r["success"] else 0.0 for r in sub]), "{:.0f}")
         num(f"cul{nm}", 100 * mean([r["culminatedFrac"] for r in sub]), "{:.0f}")
         num(f"slugs{nm}", mean([r["maxSlugs"] for r in sub]), "{:.1f}")
         num(f"front{nm}", mean([r["frontDist"] for r in sub if r["frontDist"] is not None]), "{:.1f}")
         num(f"joined{nm}", 100 * mean([r["joinedFrac"] for r in sub]), "{:.0f}")
-        num(f"mig{nm}", mean([r["migSpeed"] for r in sub if r["migSpeed"] is not None]))
+        num(f"kept{nm}", 100 * mean([r["retention"] for r in sub]), "{:.0f}")
+        num(f"body{nm}", 100 * mean([r["bodyFrac"] for r in sub]), "{:.0f}")
+        num(f"bodyHalf{nm}", str(sum(1 for r in sub if r["bodyFrac"] >= 0.5)))
         k = sum(1 for r in sub if r["success"])
         lo, hi = wilson(k, len(sub))
         num(f"succ{nm}Lo", 100 * lo, "{:.0f}"); num(f"succ{nm}Hi", 100 * hi, "{:.0f}")
-        num(f"runs{nm}", str(len(sub)))
-        fails = [r for r in sub if not r["success"]]
-        num(f"fail{nm}", str(len(fails)))
-        num(f"failLowCulOnly{nm}", str(sum(1 for r in fails if r["arrived"] and r["culminatedFrac"] < 0.5)))
-        num(f"failNoArrOnly{nm}", str(sum(1 for r in fails if not r["arrived"] and r["culminatedFrac"] >= 0.5)))
+        num(f"runs{nm}", str(len(sub))); num(f"wins{nm}", str(k))
+    num("jumpRunsOwn", str(sum(1 for r in rows if r["cond"] == "default" and r.get("blockedJumps", 0) > 0)))
+    # paired comparisons against own maps (same n, seed)
+    for b, nm in (("oraclepos", "OraclePos"), ("oracle", "Oracle"), ("oracleslug", "OracleSlug"), ("nomap", "NoMap"), ("slowcomms", "Slow"), ("norelay", "NoRelay")):
+        s = paired(rows, "default", b, lambda r: r["success"])
+        if not s:
+            continue
+        ownwin = sum(1 for x, y in s if x and not y); othwin = sum(1 for x, y in s if y and not x)
+        num(f"mc{nm}Own", str(ownwin)); num(f"mc{nm}Other", str(othwin))
+        num(f"mc{nm}P", binom_two_sided(min(ownwin, othwin), ownwin + othwin), "{:.2g}")
+        d = [y - x for x, y in paired(rows, "default", b, lambda r: r["culminatedFrac"])]
+        num(f"dCul{nm}", 100 * mean(d), "{:+.1f}"); num(f"dCul{nm}Lo", 100 * (mean(d) - ci(d)), "{:+.1f}"); num(f"dCul{nm}Hi", 100 * (mean(d) + ci(d)), "{:+.1f}")
+        pos = sum(1 for x in d if x > 0); neg = sum(1 for x in d if x < 0)
+        num(f"sign{nm}Pos", str(pos)); num(f"sign{nm}Neg", str(neg)); num(f"sign{nm}P", binom_two_sided(min(pos, neg), pos + neg), "{:.2g}")
+        dj = [y - x for x, y in paired(rows, "default", b, lambda r: r["joinedFrac"])]
+        dk = [y - x for x, y in paired(rows, "default", b, lambda r: r["retention"])]
+        num(f"dJoin{nm}", 100 * mean(dj), "{:+.1f}"); num(f"dKept{nm}", 100 * mean(dk), "{:+.1f}")
+    # threshold sweep: how many runs succeed under other definitions of success
+    th = [r"\begin{tabular}{@{}l " + "r " * 9 + "@{}}", r"\toprule",
+          r"Front within ($r$): & \multicolumn{3}{c}{3} & \multicolumn{3}{c}{5 (default)} & \multicolumn{3}{c}{7} \\",
+          r"\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(l){8-10}",
+          r"Culminated share $\geq$: & 0.3 & 0.5 & 0.7 & 0.3 & 0.5 & 0.7 & 0.3 & 0.5 & 0.7 \\", r"\midrule"]
+    for cond, lab, _ in conds:
+        sub = [r for r in rows if r["cond"] == cond]
+        th.append(lab + " & " + " & ".join(str(sum(1 for r in sub if succ_at(r, f, sh))) for f in (3, 5, 7) for sh in (0.3, 0.5, 0.7)) + r" \\")
+    th += [r"\bottomrule", r"\end{tabular}"]
+    (GEN / "tab_thresh.tex").write_text("\n".join(th) + "\n")
     for n in sizes:
         sub = [r for r in rows if r["cond"] == "default" and r["n"] == n]
         num(f"succOwnN{['', 'Twenty', 'ThirtyFive', 'Fifty', 'Eighty'][sizes.index(n) + 1]}", 100 * mean([1.0 if r["success"] else 0.0 for r in sub]), "{:.0f}")
     num("cycleSeeds", str(len({r["seed"] for r in rows})))
+    num("cycleHorizon", str(rows[0].get("T", 600)))
+
+
+ROBUST = [("default", "Default"), ("pair1", "Pairing error 1\\%"), ("pair2", "Pairing error 2\\%"), ("pair5", "Pairing error 5\\%"),
+          ("lossy", "60\\% message loss"), ("settle30", "Settle time 30 s"), ("nolightlimit", "Unlimited light range"),
+          ("hearall", "Hears while driving"), ("nolisten", "Deaf, no listening pauses")]
+
+
+def tab_robust():
+    rows = load("cycle_robust")
+    sizes = sorted({r["n"] for r in rows})
+    out = [r"\begin{tabular}{@{}l " + "r r r " * len(sizes) + "@{}}", r"\toprule",
+           " & " + " & ".join(f"\\multicolumn{{3}}{{c}}{{$N={n}$}}" for n in sizes) + r" \\",
+           "".join(f"\\cmidrule(lr){{{2 + 3 * i}-{4 + 3 * i}}}" for i in range(len(sizes))),
+           "Condition & " + " & ".join(["Success (95\\% CI)", "Culminated", "$\\Delta$ paired"] * len(sizes)) + r" \\", r"\midrule"]
+    for cond, lab in ROBUST:
+        cells = []
+        for n in sizes:
+            sub = [r for r in rows if r["cond"] == cond and r["n"] == n]
+            if not sub:
+                cells += ["--"] * 3; continue
+            k = sum(1 for r in sub if r["success"]); lo, hi = wilson(k, len(sub))
+            cells.append(f"{k}/{len(sub)} ({100*lo:.0f}--{100*hi:.0f}\\%)")
+            cells.append(f"{100*mean([r['culminatedFrac'] for r in sub]):.0f}\\%")
+            if cond == "default":
+                cells.append("--")
+            else:
+                d = [y - x for x, y in paired([r for r in rows if r["n"] == n], "default", cond, lambda r: r["culminatedFrac"])]
+                cells.append(f"{100*mean(d):+.0f} $\\pm$ {100*ci(d):.0f}")
+            nm = {"default": "Def", "pair1": "PairOne", "pair2": "PairTwo", "pair5": "PairFive", "lossy": "Lossy", "settle30": "Settle", "nolightlimit": "NoLim", "hearall": "HearAll", "nolisten": "NoListen"}[cond]
+            sz = {20: "Twenty", 50: "Fifty"}.get(n, str(n))
+            num(f"rob{nm}{sz}", str(k)); num(f"rob{nm}{sz}Cul", 100 * mean([r["culminatedFrac"] for r in sub]), "{:.0f}")
+        out.append(lab + " & " + " & ".join(cells) + r" \\")
+    out += [r"\bottomrule", r"\end{tabular}"]
+    (GEN / "tab_robust.tex").write_text("\n".join(out) + "\n")
+    num("robSeeds", str(len({r["seed"] for r in rows})))
 
 
 def wilson(k, n, z=1.96):
@@ -458,7 +590,7 @@ def write_numbers():
 if __name__ == "__main__":
     import sys
     want = set(sys.argv[1:])
-    for name, f in [("slug", fig_slug), ("slug4", tab_slug4), ("maps", fig_maps), ("scaling", fig_scaling), ("cycle", fig_cycle),
+    for name, f in [("slug", fig_slug), ("slug4", tab_slug4), ("maps", fig_maps), ("scaling", fig_scaling), ("cycle", fig_cycle), ("robust", tab_robust),
                     ("teaser", fig_teaser), ("waves", fig_waves), ("snap", fig_mapsnap)]:
         if not want or name in want:
             try:

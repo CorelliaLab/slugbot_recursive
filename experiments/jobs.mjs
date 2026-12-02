@@ -33,13 +33,13 @@ export function v1slug({ lag, seed }) {
 }
 
 // ---------- v4: a preformed slug, in a long arena with the lamp far to the right ----------
-function preformed(seed, params, n) {
+function preformed(seed, params, n, elong = 1) {
   const sim = loadSim('v4-relay-cycle.html', { seed });
-  Object.assign(sim.P, { food0: 0, slugmax: 1e9 }, params, { n });
+  Object.assign(sim.P, { food0: 0, slugmax: 1e9, lrange: 1e9 }, params, { n }); // preformed-slug runs: lamp far away but visible, to isolate slug mechanics
   sim.build();
   sim.AW = 400; sim.AH = 60; sim.env.lamp = { x: 196, y: 0 }; sim.env.foods = []; sim.env.empty = -1e9;
   const pts = [];
-  for (let a = -12; a <= 12; a++) for (let b = -12; b <= 12; b++) { const x = 2 * (a + b / 2), y = 2 * b * 0.866; pts.push([x, y, x * x + y * y]); }
+  for (let a = -12; a <= 12; a++) for (let b = -12; b <= 12; b++) { const x = 2 * (a + b / 2), y = 2 * b * 0.866; pts.push([x, y, x * x / elong + y * y * elong]); } // elong > 1: an elliptical blob, longer along x (more hops at the same N)
   pts.sort((p1, p2) => p1[2] - p2[2]);
   sim.U.forEach((u, i) => { u.x = -150 + pts[i][0]; u.y = pts[i][1]; u.m.h = 1e9; sim.BRAIN.setStage(u.m, 1, 2, sim.P); });
   return sim;
@@ -48,19 +48,29 @@ const slugMembers = (s) => s.U.filter((u) => u.m.stage === 2 && u.m.st !== 4);
 function truthCom(pts) { let x = 0, y = 0; for (const u of pts) { x += u.x; y += u.y; } return { x: x / pts.length, y: y / pts.length }; }
 
 // Slug speed and shape on own maps vs the oracle, and with a thick vs a thin skin.
-export function v4slug({ n, seed, oracle, skin }) {
-  const sim = preformed(seed, { skin }, n);
-  sim.opt.oracle = !!oracle;
-  let x0 = 0; const shapes = [];
+// Cohesion-gated: speed and shape are measured on the largest touching body of slug robots only,
+// and the share of the swarm in that body is reported, so a slug that falls apart cannot score well.
+const largestBody = (s) => {
+  const comp = s.components(), mem = slugMembers(s), cnt = new Map();
+  for (const u of mem) cnt.set(comp.c[u.id], (cnt.get(comp.c[u.id]) || 0) + 1);
+  let best = -1, bk = 0; for (const [c, k] of cnt) if (k > bk) { bk = k; best = c; }
+  return mem.filter((u) => comp.c[u.id] === best);
+};
+export function v4slug({ n, seed, oracle, skin, extra = {} }) {
+  const sim = preformed(seed, { skin, ...extra }, n);
+  sim.opt.oracle = oracle ? 'pos' : false; // oracle: exact positions for the robots in each robot's own map
+  let x0 = null; const shapes = [], shares = [], ncomp = [];
   run(sim, 50, 0.5, (s, t) => {
-    const mem = s.U; // every robot started in the slug; measure the whole swarm
-    const c = truthCom(mem);
+    const body = largestBody(s);
+    if (!body.length) return;
+    const c = truthCom(body);
     if (Math.abs(t - 10) < 1e-6) x0 = c.x;
-    if (t > 10) shapes.push(shape(mem, c, 1, 0));
+    if (t > 10) { shapes.push(shape(body, c, 1, 0)); shares.push(body.length / n); ncomp.push(new Set(s.U.map((u) => s.components().c[u.id])).size); }
   });
-  const c = truthCom(sim.U), sp = (c.x - x0) / 40, avg = (k) => mean(shapes.map((s) => s[k]));
+  const body = largestBody(sim), c = body.length ? truthCom(body) : { x: x0 ?? 0 }, sp = x0 === null ? 0 : (c.x - x0) / 40, avg = (k) => mean(shapes.map((s) => s[k]));
   const stillSlug = sim.U.filter((u) => u.m.stage === 2).length / n;
-  return { n, seed, oracle: !!oracle, skin, speedFrac: sp / sim.P.v, LW: avg('LW'), headTail: avg('head') / Math.max(1e-6, avg('tail')), stillSlug };
+  return { n, seed, oracle: !!oracle, skin, ...extra, speedFrac: sp / sim.P.v, LW: avg('LW'), headTail: avg('head') / Math.max(1e-6, avg('tail')), stillSlug,
+    bodyShare: mean(shares), bodyShareEnd: body.length / n, components: mean(ncomp) };
 }
 
 // Map quality in a 50-robot slug vs one communication or sensing parameter.
@@ -99,8 +109,8 @@ function eccentricity(s) {
 }
 
 // Map completeness vs message rate, for one (N, T) pair, plus the measured hop eccentricity.
-export function v4scaling({ n, ttl, mhz, seed, loss = 10 }) {
-  const sim = preformed(seed, { ttl, mhz, loss }, n);
+export function v4scaling({ n, ttl, mhz, seed, loss = 10, elong = 1 }) {
+  const sim = preformed(seed, { ttl, mhz, loss }, n, elong);
   const qs = [], hs = [];
   run(sim, 45, 1, (s, t) => {
     if (t <= 15) return;
@@ -110,56 +120,59 @@ export function v4scaling({ n, ttl, mhz, seed, loss = 10 }) {
     if (k) qs.push(complete / k);
     if (t % 5 === 0) hs.push(eccentricity(s).mean);
   });
-  return { n, ttl, mhz, loss, seed, complete: mean(qs), hop: mean(hs) };
+  return { n, ttl, mhz, loss, elong, seed, complete: mean(qs), hop: mean(hs) };
 }
 
-// One full life cycle from starvation. Outcome metrics are measured against ground truth.
-export function v4cycle({ n, seed, cond, over: extra = {} }) {
+// One full life cycle from starvation, on a fixed horizon. Outcome metrics are measured against ground truth.
+// A robot "joined" if it was ever in a slug and "culminated" if it ever reached culmination, in any cycle,
+// within the horizon. blockedJumps counts the times the v2 rumor rule would have dragged a mid-slug robot
+// into a later cycle (now refused); jumps is a coarse 0.5 s check of the same thing from outside.
+export const CONDS = {
+  default: {}, oracle: {}, oracleslug: {}, oraclepos: {}, slowcomms: { mhz: 0.5 }, lossy: { loss: 60 }, norelay: { relay: 0 }, nomap: { nomap: 1 },
+  pair1: { pairerr: 1 }, pair2: { pairerr: 2 }, pair5: { pairerr: 5 },
+  settle30: { settleT: 30 }, nolightlimit: { lrange: 1e9 }, hearall: { deaf: 0 }, nolisten: { listen: 0 },
+};
+export function v4cycle({ n, seed, cond, over: extra = {}, T = 600 }) {
   const sim = loadSim('v4-relay-cycle.html', { seed });
-  const over = { food0: 0, n, regrow: 1e9 };
-  if (cond === 'slowcomms') over.mhz = 0.5;
-  if (cond === 'lossy') over.loss = 60;
-  if (cond === 'pairerr') over.pairerr = 5;
-  if (cond === 'norelay') over.relay = 0;
-  Object.assign(sim.P, over, extra);
+  Object.assign(sim.P, { food0: 0, n, regrow: 1e9 }, CONDS[cond] || {}, extra);
   sim.build();
   if (cond === 'oracle') sim.opt.oracle = true;
-  const L = sim.env.lamp, marks = {}; let maxGrow = 0, maxSlugs = 0, slugCom0 = null, arrival = null, frontDist = null, growCount = 0;
-  const everSlug = new Set(), everGrow = new Set();
+  if (cond === 'oracleslug') sim.opt.oracle = 'slug';
+  if (cond === 'oraclepos') sim.opt.oracle = 'pos';
+  const L = sim.env.lamp, marks = {}; let maxGrow = 0, maxSlugs = 0, slugCom0 = null, arrival = null, frontDist = null, growCount = 0, jumps = 0;
+  const everSlug = new Set(), everGrow = new Set(), prev = sim.U.map((u) => [u.m.cycle, u.m.stage]);
   const comps = (sel) => { // bodies among the selected robots: linked by gaps under one robot-width (4 r centre to centre)
     const idx = sim.U.map((u, i) => (sel(u) ? i : -1)).filter((i) => i >= 0), seen = new Set(), out = [];
     for (const i of idx) { if (seen.has(i)) continue; const c = [i]; seen.add(i); for (let k = 0; k < c.length; k++) { const a = sim.U[c[k]]; for (const j of idx) if (!seen.has(j) && Math.hypot(sim.U[j].x - a.x, sim.U[j].y - a.y) < 4) { seen.add(j); c.push(j); } } out.push(c); }
     return out;
   };
-  const T = 900;
   run(sim, T, 0.5, (s, t) => {
-    const U = s.U, c1 = (u) => u.m.cycle === 1;
+    const U = s.U;
+    U.forEach((u, i) => { const [c0, s0] = prev[i]; if (u.m.cycle > c0 && s0 >= 2 && u.m.stage >= 2) jumps++; prev[i] = [u.m.cycle, u.m.stage]; });
     if (!marks.pace && U.some((u) => u.m.pace && u.m.stage === 1)) marks.pace = t;
-    for (const u of U) { if (c1(u) && u.m.stage >= 2) everSlug.add(u.id); if (c1(u) && u.m.stage >= 3) everGrow.add(u.id); }
-    const slugs = comps((u) => c1(u) && u.m.stage === 2).filter((c) => c.length >= 3);
+    for (const u of U) { if (u.m.stage >= 2) everSlug.add(u.id); if (u.m.stage >= 3) everGrow.add(u.id); }
+    const slugs = comps((u) => u.m.stage === 2).filter((c) => c.length >= 3);
     if (slugs.length > maxSlugs) maxSlugs = slugs.length;
     if (!marks.slug && slugs.length) { marks.slug = t; }
     if (marks.slug && !slugCom0 && t - marks.slug >= 5) { const big = slugs.sort((a, b) => b.length - a.length)[0]; if (big) slugCom0 = truthCom(big.map((i) => U[i])); }
-    const grow = U.filter((u) => c1(u) && u.m.stage === 3);
+    const grow = U.filter((u) => u.m.stage === 3);
     if (grow.length / n > maxGrow) maxGrow = grow.length / n;
     if (!marks.grow && grow.length) {
       marks.grow = t;
-      // the body that culminated: the touching component (stage 2 or 3) that holds the first grow robot
-      const body = comps((u) => c1(u) && (u.m.stage === 2 || u.m.stage === 3)).find((c) => c.some((i) => U[i].m.stage === 3)) || [];
+      const body = comps((u) => u.m.stage === 2 || u.m.stage === 3).find((c) => c.some((i) => U[i].m.stage === 3)) || [];
       const bc = truthCom(body.map((i) => U[i]));
       growCount = body.length;
       arrival = Math.hypot(bc.x - L.x, bc.y - L.y);
       frontDist = Math.min(...body.map((i) => Math.hypot(U[i].x - L.x, U[i].y - L.y)));
     }
-    if (!marks.spore && U.some((u) => c1(u) && u.m.stage === 4)) marks.spore = t;
-    return !!(marks.spore && t - marks.spore > 10); // cycle 1 is decided; stop early
+    if (!marks.spore && U.some((u) => u.m.stage === 4)) marks.spore = t;
   });
   const migSpeed = marks.grow && slugCom0 ? (Math.hypot(slugCom0.x - L.x, slugCom0.y - L.y) - arrival) / Math.max(1, marks.grow - marks.slug - 5) / sim.P.v : null;
-  // arrived: the culminating body's front is inside the lit disc (culmination at the site, not on the way)
-  const arrived = frontDist !== null && frontDist <= sim.P.siteR, culminatedFrac = everGrow.size / n;
+  const arrived = frontDist !== null && frontDist <= sim.P.siteR, culminatedFrac = everGrow.size / n, joinedFrac = everSlug.size / n;
   return {
-    n, seed, cond, tPace: marks.pace ?? null, tSlug: marks.slug ?? null, tGrow: marks.grow ?? null, tSpore: marks.spore ?? null,
-    arrival, frontDist, arrived, bodySize: growCount, maxGrowFrac: maxGrow, culminatedFrac, maxSlugs, joinedFrac: everSlug.size / n, migSpeed,
+    n, seed, cond, T, tPace: marks.pace ?? null, tSlug: marks.slug ?? null, tGrow: marks.grow ?? null, tSpore: marks.spore ?? null,
+    arrival, frontDist, arrived, bodySize: growCount, bodyFrac: growCount / n, maxGrowFrac: maxGrow, culminatedFrac, maxSlugs, joinedFrac,
+    retention: everSlug.size ? everGrow.size / everSlug.size : 0, migSpeed, jumps, blockedJumps: sim.U.reduce((a, u) => a + (u.m.blocked || 0), 0),
     success: !!(arrived && culminatedFrac >= 0.5),
   };
 }

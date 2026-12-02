@@ -1,6 +1,6 @@
 # How to review this repo
 
-*Suggestions for agents (and humans) reviewing slugbot v2. Use whatever helps and skip the rest. Nothing here is a rule. The house rules live in [`AGENTS.md`](AGENTS.md).*
+*Suggestions for agents (and humans) reviewing slugbot v3. Use whatever helps and skip the rest. Nothing here is a rule. The house rules live in [`AGENTS.md`](AGENTS.md).*
 
 Slugbot is a **perspective**, not a results paper. A useful review asks two questions:
 
@@ -9,7 +9,7 @@ Slugbot is a **perspective**, not a results paper. A useful review asks two ques
 
 It doesn't ask whether the work is novel or complete. Those were never the goals.
 
-**This is v2.** v1 was reviewed by five reviewer agents and a meta-reviewer (`reviews/archive/v1/`, [page](https://corellialab.github.io/slugbot_redux/v1-review.html)). `reviews/RESPONSE.md` says what was done about each point. A good v2 review checks whether those answers hold up, as well as looking for new problems.
+**This is v3, iteration 01 of a recursive review loop.** Earlier reviews are in `reviews/iter_*/` and `reviews/archive/`. `reviews/RESPONSE.md` says what was done about each point of the latest review. A good review checks whether those answers hold up, as well as looking for new problems.
 
 ---
 
@@ -35,11 +35,12 @@ Every number in the paper is a `\macro` defined in `paper/generated/numbers.tex`
 
 | Claim in paper | Where it comes from |
 | --- | --- |
-| Slug speed and length/width vs. tail lag (Fig. 2, Sec. 4) | `run_sweeps.mjs slug` → `results/slug_vs_lag.json` → `plot.py fig_slug` (v1 sim) |
-| Own maps vs. oracle, thin vs. thick skin (Table 2, Sec. 6.2, abstract) | `run_sweeps.mjs slug4` → `results/slug_maps_vs_oracle.json` → `plot.py tab_slug4` |
+| Slug speed and length/width vs. tail lag (appendix figure) | `run_sweeps.mjs slug` → `results/slug_vs_lag.json` → `plot.py fig_slug` (v1 sim) |
+| Preformed slug: own maps vs. exact-position oracle vs. degraded maps, largest-body share (Table 2, Sec. 6.1) | `run_sweeps.mjs slug4` → `results/slug_maps_vs_oracle.json` → `plot.py tab_slug4` |
 | Map completeness, spurious share, COM error vs. loss / rate / drift / pairing error; bytes per second (Fig. 4, Sec. 6.3) | `run_sweeps.mjs maps` → `results/maps_vs_comms.json` → `plot.py fig_maps` |
-| Hop eccentricity, knees, slope and R² of the hop-count law (Fig. 5, Sec. 6.4, abstract) | `run_sweeps.mjs scaling` → `results/scaling.json` → `plot.py fig_scaling` (also writes `generated/tab_scaling.tex`) |
-| Life-cycle success, culminated share, slugs formed, distances (Fig. 6, Table 4, Sec. 7, abstract) | `run_sweeps.mjs cycle` → `results/cycle_outcomes.json` → `plot.py fig_cycle` |
+| Hop eccentricity, knees, free-exponent fit and held-out points (Fig. 5, Table 3, Sec. 6.3, abstract) | `run_sweeps.mjs scaling` → `results/scaling.json` → `plot.py fig_scaling` (also writes `generated/tab_scaling.tex`) |
+| Life-cycle success, culminated share, paired tests, threshold sweep (Fig. 6, Tables 5–6, Sec. 7, abstract) | `run_sweeps.mjs cycle` → `results/cycle_outcomes.json` → `plot.py fig_cycle` |
+| Life cycle under pairing error, loss, hearing, light range (Table 7, Sec. 7.1) | `run_sweeps.mjs robust` → `results/cycle_robust.json` → `plot.py tab_robust` |
 | Teaser, relay-wave snapshot, map snapshot | `experiments/record.mjs` → `results/rec_*.json` (gitignored; regenerate) → `plot.py` |
 | "Isolated brain reproduces the run" (Sec. 3) | `node experiments/test_contract.mjs` |
 | \$121 / \$164 per robot | `hardware/bom.csv` (core; core + decentralized) |
@@ -115,12 +116,12 @@ Pretend you are a fresh agent told *"read AGENTS.md and pick an open question."*
 ## 3. Known soft spots (good places to dig)
 
 - **Recruitment and fragmentation.** About a third of the swarm never joins a slug, and several pacemakers can win separate patches and make several slugs. Most failed runs reach the lamp with fewer than half the swarm (Sec. 7).
-- **Own-map slugs stop at the edge of the lit disc.** Culmination is triggered by a robot that sees bright light, so the front ends near 5 r while the oracle's ends near 1 r. The success test (front inside the disc) is close to the edge for own maps; look at Fig. 6's right panel.
+- **The exact-position oracle does not beat the maps.** That is a result, not a bug we know of, but it is surprising. Check `opt.oracle==='pos'` in the sim and the paired numbers in Sec. 7.
 - **Success is our definition.** "Front inside the lit disc and at least half the swarm culminated" is a choice; look at the raw distances and fractions too.
 - **The scaling law's constant is fitted.** The form is tested (R² ≈ 0.9 over nine points, five seeds); the constant (≈ 0.8) is fitted, not derived, and the law misses in both directions at the extremes. The knee interpolation is log-linear between sweep points.
 - **Toy physics.** Contact forces, pushability, Velostat noise and sound propagation are guessed. The light sensor gives a bearing anywhere in the arena.
 - **The stalk is a gesture** and the slug shape is reversed relative to the organism.
-- **Small own-map slugs (N ≤ 20) are more elongated and more variable than the oracle's** (Table 2).
+- **At N = 10 both arms lose a sixth of a preformed slug** (Table 2).
 - **Five seeds** for the scaling sweep (ten everywhere else).
 - **The hardware diagrams are from v1** (the pin table in `DESIGN.md` is current).
 

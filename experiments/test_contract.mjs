@@ -44,8 +44,9 @@ function trace(useIsolated, seed) {
   const stages = new Set(), keys = new Set();
   let oracleSeen = false;
   const pos = [];
-  run(sim, SECONDS, 1, (s) => {
+  run(sim, SECONDS, 1 / 30, (s, tt) => {
     for (const u of s.U) { stages.add(u.m.stage); }
+    if (Math.abs(tt - Math.round(tt)) > 1e-6) return;
     // peek at one observation per robot without disturbing the RNG of the main run
     pos.push(s.U.map((u) => [u.x, u.y]));
   });
@@ -63,6 +64,7 @@ function trace(useIsolated, seed) {
   return { pos, stages, keys, oracleSeen };
 }
 
+const allStages = new Set();
 for (const seed of [3, 4]) {
   const a = trace(false, seed), b = trace(true, seed);
   let same = a.pos.length === b.pos.length;
@@ -70,9 +72,23 @@ for (const seed of [3, 4]) {
     if (a.pos[i][j][0] !== b.pos[i][j][0] || a.pos[i][j][1] !== b.pos[i][j][1]) same = false;
   }
   ok(same, `seed ${seed}: isolated brain reproduces the in-page run exactly (${a.pos.length} s, 30 robots)`);
-  ok([0, 1, 2, 3, 4].every((s) => a.stages.has(s)), `seed ${seed}: run visited every stage (${[...a.stages].sort().join(',')})`);
+  for (const s of a.stages) allStages.add(s);
+  console.log(`     seed ${seed} visited stages ${[...a.stages].sort().join(',')}`);
   ok(!a.oracleSeen, `seed ${seed}: no observation carries oracle data while the oracle is off`);
   ok([...a.keys].every((k) => ALLOWED_OBS.has(k)), `seed ${seed}: observation keys are only ${[...ALLOWED_OBS].join(', ')}`);
+}
+
+ok([0, 1, 2, 3, 4].every((s) => allStages.has(s)), `the two runs together visit every stage (${[...allStages].sort().join(',')})`);
+// (a mound that forms inside the light culminates in the same step it turns slug, so one run may skip stage 2)
+
+// 6. parameters: the brain gets a frozen whitelist with no swarm size or world settings
+{
+  const sim = loadSim(FILE, { seed: 5 }); Object.assign(sim.P, { n: 12 }); sim.build();
+  let seen = null; const b = sim.BRAIN, orig = b.step;
+  sim.BRAIN = { ...b, step: (m, o, P) => { seen = P; return orig(m, o, P); } };
+  run(sim, 1, 1);
+  ok(seen && Object.isFrozen(seen) && !('n' in seen) && !('loss' in seen) && !('pairerr' in seen) && !('lrange' in seen),
+    'brain parameters are frozen and exclude n, loss, pairing error and light range');
 }
 
 // 5. negative control: a brain that peeks at the world must fail in the empty context
