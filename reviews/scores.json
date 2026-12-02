@@ -54,6 +54,61 @@
      "a Reject recommendation"
     ]
    }
+  },
+  {
+   "iter": 1,
+   "note": "First revision: paired controls, touch-only arm, exact-position oracle, deaf-while-driving hearing, refit scaling law",
+   "cost": "5 reviewers + postdoc, ~0.8M subagent tokens, ~1.5 h wall; sweeps ~3 h on 4 cores",
+   "raw": {
+    "A1": 6.0,
+    "A2": 7.0,
+    "R1": 4.0,
+    "R2": 5.0,
+    "C1": 7.0,
+    "C2": 7.0,
+    "B1": 6.0,
+    "B2": 5.0,
+    "N1": 7.0,
+    "N2": 5.0,
+    "P1": 6.0,
+    "P2": 7.0
+   },
+   "final": {
+    "A1": 6.0,
+    "A2": 7.0,
+    "R1": 4.0,
+    "R2": 5.0,
+    "C1": 6.0,
+    "C2": 7.0,
+    "B1": 6.0,
+    "B2": 5.0,
+    "N1": 7.0,
+    "N2": 5.0,
+    "P1": 6.0,
+    "P2": 7.0
+   },
+   "rollup": 5.917,
+   "recommendations": {
+    "Advisor": "Major revision",
+    "Reviewer 2": "Reject",
+    "Champion": "Minor revision",
+    "Builder": "Major revision",
+    "Naturalist": "Major revision",
+    "Postdoc": "Major revision"
+   },
+   "venues": {
+    "Frontiers in Robotics and AI (perspective)": [
+     "roll-up 5.92 < 6.5",
+     "below floor 5: R1",
+     "a Reject recommendation"
+    ],
+    "ANTS / DARS (full paper)": [
+     "roll-up 5.92 < 7.5",
+     "below floor 6: R1, R2, B2, N2",
+     "core < 7: A1, R1, R2",
+     "a Reject recommendation"
+    ]
+   }
   }
  ]
 }
