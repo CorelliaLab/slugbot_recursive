@@ -10,7 +10,8 @@ git -C "$ROOT" worktree list >/dev/null
 git clone -q --no-hardlinks "$ROOT" "$DEST"
 cd "$DEST"
 git rev-parse --short HEAD > /tmp/.snapshot_hash
-rm -f SCORES.md reviews/scores.json reviews/iter_*/SCORECARD.md
+# review pages carry scores and earlier reviews; reviewers read the Markdown reviews instead
+rm -f SCORES.md reviews/scores.json reviews/iter_*/SCORECARD.md site/review.html site/v1-review.html
 # strip rubric tables from earlier reviews (keep the prose)
 for f in reviews/iter_*/0*.md; do
   [ -f "$f" ] || continue

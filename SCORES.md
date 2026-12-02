@@ -13,6 +13,34 @@
 ## Score vector per iteration
 
 <!-- SCORES:BEGIN -->
+| ID | Criterion | it 00 |
+| --- | --- | ---: |
+| A1 | Claims match evidence | 5 |
+| A2 | Statistical and experimental rigor | 5 |
+| R1 | Robustness to hostile probing | 5 |
+| R2 | Novelty and positioning | 4 |
+| C1 | Significance of the contribution | 6 |
+| C2 | Clarity and narrative | 6 |
+| B1 | Hardware realism of the model | 5 |
+| B2 | Path to a physical build | 6 |
+| N1 | Mechanistic fidelity | 7 |
+| N2 | Biology used for function | 5 |
+| P1 | Verified soundness | 4 |
+| P2 | Reproducibility and hand-off | 8 |
+| **Σ/12** | **Roll-up** | **5.50** |
+| Δ | Change from previous | — |
+| rec | Advisor | Major |
+| rec | Reviewer 2 | Reject |
+| rec | Champion | Major |
+| rec | Builder | Major |
+| rec | Naturalist | Major |
+| rec | Postdoc | Major |
+| bar | Frontiers in Robotics and AI (perspective) | no |
+| bar | ANTS / DARS (full paper) | no |
+
+### What each iteration changed
+
+- **Iteration 00.** Baseline: slugbot v2 imported unchanged from slugbot_redux. Caveat: the reviewers' snapshot still contained site/review.html with the v2 reviews, so they were not fully blind to them. Scorecard: [`reviews/iter_00/SCORECARD.md`](reviews/iter_00/SCORECARD.md).
 <!-- SCORES:END -->
 
 ## Before this project (context only, not comparable)

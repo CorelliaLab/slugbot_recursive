@@ -1,0 +1,59 @@
+{
+ "iterations": [
+  {
+   "iter": 0,
+   "note": "Baseline: slugbot v2 imported unchanged from slugbot_redux. Caveat: the reviewers' snapshot still contained site/review.html with the v2 reviews, so they were not fully blind to them.",
+   "cost": "",
+   "raw": {
+    "A1": 5.0,
+    "A2": 5.0,
+    "R1": 5.0,
+    "R2": 4.0,
+    "C1": 6.0,
+    "C2": 6.0,
+    "B1": 5.0,
+    "B2": 6.0,
+    "N1": 7.0,
+    "N2": 5.0,
+    "P1": 4.0,
+    "P2": 8.0
+   },
+   "final": {
+    "A1": 5.0,
+    "A2": 5.0,
+    "R1": 5.0,
+    "R2": 4.0,
+    "C1": 6.0,
+    "C2": 6.0,
+    "B1": 5.0,
+    "B2": 6.0,
+    "N1": 7.0,
+    "N2": 5.0,
+    "P1": 4.0,
+    "P2": 8.0
+   },
+   "rollup": 5.5,
+   "recommendations": {
+    "Advisor": "Major revision",
+    "Reviewer 2": "Reject",
+    "Champion": "Major revision",
+    "Builder": "Major revision",
+    "Naturalist": "Major revision",
+    "Postdoc": "Major revision"
+   },
+   "venues": {
+    "Frontiers in Robotics and AI (perspective)": [
+     "roll-up 5.50 < 6.5",
+     "below floor 5: R2, P1",
+     "a Reject recommendation"
+    ],
+    "ANTS / DARS (full paper)": [
+     "roll-up 5.50 < 7.5",
+     "below floor 6: A1, A2, R1, R2, B1, N2, P1",
+     "core < 7: A1, A2, R1, R2",
+     "a Reject recommendation"
+    ]
+   }
+  }
+ ]
+}
