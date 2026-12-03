@@ -18,7 +18,7 @@ A swarm of small wheeled robots whose only map-building channel is **physical co
 | `sims/v3-decentralized.html` | v1-era decentralized cycle | Kept for comparison; it reads global state (see `reviews/archive/v1/`) |
 | `experiments/harness.mjs` | Runs a sim's own `<script>` headlessly with a seeded RNG | One implementation only |
 | `experiments/jobs.mjs` | One function per kind of run (v1 slug, v4 slug, maps, scaling, life cycle) | Returns plain JSON rows |
-| `experiments/run_sweeps.mjs` | Builds the job lists, runs them on all cores, writes `results/*.json` | `node experiments/run_sweeps.mjs [slug|slug4|maps|scaling|cycle|robust|all]`; `rerun_conds.mjs` re-runs only some life-cycle conditions |
+| `experiments/run_sweeps.mjs` | Builds the job lists, runs them on all cores, writes `results/*.json` | `node experiments/run_sweeps.mjs [slug|slug4|maps|scaling|cycle|robust|mech|dim|all]`; `run_ckpt.mjs` runs life-cycle conditions resumably (a container restart loses only runs in flight); `rerun_conds.mjs` re-runs only some life-cycle conditions |
 | `experiments/test_contract.mjs` | The sensing-contract test | CI runs it |
 | `experiments/test_determinism.mjs` | Same seed, same row | CI runs it |
 | `experiments/plot.py` | Figures, LaTeX tables and every in-text number (`paper/generated/`) | No hand-edited numbers |
@@ -42,8 +42,8 @@ The brain may read only these fields of `obs` (and its own memory, the parameter
 | `inbox` | Gossiped entries `[id, entry, age]`, from robots that sensed touching this one and paired its ID | Loss `loss`, rate `mhz`, lifetime `ttl` |
 | `pulse` | Two candidate bearings (front/back ambiguity) of the nearest click within `hear` | Bearing noise `bnoise`; `null` while the robot moves faster than `deaf` |
 | `food` | `{here, smell}`: on food, and a bearing to food within `smell` | Bearing noise |
-| `light` | `{dir, I}`: lamp bearing and intensity; `null` beyond `lrange` | `ln`; intensity saturating, quantized to 8 levels |
-| `oracle` | Only when an oracle is on: `{com, n}`. Modes: `'pos'` exact positions of the robots in the robot's own map; `true` touching component; `'slug'` v2 slug-robots-only | For comparison |
+| `light` | `{dir, I}`: lamp bearing and intensity; `null` beyond `lrange`. With `lmode` 1 (dim lamp) `dir` is `null` and `I` is a shallow 8-level gradient | `ln`; intensity saturating, quantized to 8 levels; `lmode` 1: drifting per-robot offset `lsd`/`ltau`, white noise `lw` |
+| `oracle` | Only when an oracle is on: `{com, n}`. Modes: `'pos'` exact positions of the robots in the robot's own map; `'posf'` the same refreshed at `maphz`; `'posc'` only map members in the robot's touching component; `true` touching component; `'win'` touching component remembered for `ttl`; `'slug'` v2 slug-robots-only | For comparison |
 
 The brain gets `P` as a frozen whitelist (`BRAIN_P` in the sim) without `n` or any world setting. Robots do not know N, their position, the arena, the food or lamp position, or a global time. Odometry is the brain integrating its own commands with encoder noise `odo`. If you add a sense, add it to `observe()`, to this table, to the table in the sim page and in the paper, and to `ALLOWED_OBS` in `test_contract.mjs`.
 
@@ -55,7 +55,7 @@ Units: **r = one robot radius**. Parameter names match `P` in `sims/v4-relay-cyc
 2. **Starve and relay.** When hunger passes `hcomp` a robot is competent. Hearing a pulse while not refractory: fire once after `delay`, then ignore pulses for `refr`. A competent robot that has heard nothing for a random `2–6 × pace` fires on its own and becomes a pacemaker (period `pace`); a pacemaker that relays someone else's wave stops being one, and one that nobody reaches for `10 × pace` gives up.
 3. **Stream.** After a pulse, move toward it for `chemo` seconds, then hold still and listen until the next pulse (up to `2 × pace`). With nothing to follow, search in `wmove`-second bursts separated by `wlisten` seconds of listening (`listen` = 0 turns the pauses off). With no earlier bearing, turn `resolve` degrees and let the next pulse pick front or back. Touching robots move toward the bearing during `chemo` unless interior.
 4. **Interior vs edge, crawling, contact target, front settling, teardrop** (slug stage): the v1 rules, unchanged, with the COM taken from the robot's own map and the head direction from its own light sensor. See Sec. 3 of the paper for the equations.
-5. **Gossip maps.** Entries: ID, contact IDs per sector with compass bearing, stage key κ = 5c + s, at-site flag, version. Offered to touching robots at `mhz`; ages tracked on each robot's own clock; ignored after `ttl`. Layout: breadth-first walk plus `sweeps` relaxation sweeps.
+5. **Gossip maps.** Entries: ID, contact IDs per sector with compass bearing, stage key κ = 5c + s, at-site flag, averaged light level, version. `bcast` 1 switches to one broadcast frame per period with only unsent entries. `gfit` 1 fits a plane to the light levels across the map and steers up it when there is no bearing. `photo` 1 (ablation) sends starving robots straight for the lamp, or run-and-tumble on the light level when there is no bearing. Offered to touching robots at `mhz`; ages tracked on each robot's own clock; ignored after `ttl`. Layout: breadth-first walk plus `sweeps` relaxation sweeps.
 6. **Slug onset without N.** In stage 1, touching, map size ≥ `nmin`, and no growth by more than one robot for `settleT` seconds → slug. Slug and later stages spread as rumors; a robot that is mid-slug ignores rumors from a later cycle.
 7. **Migrate and culminate.** The slug heads along its light bearing; without one it keeps its last head direction, or a random heading picked at slug onset. A robot whose light intensity is above `siteI` flags itself as at-site. When at least `siteShare` of the robots in its own map are flagged, it holds and fades for `grow` seconds.
 8. **Stalk and spores.** Robots in the front `stalk`% of their own map (along their head direction) stay for `stalkT` seconds; the rest drive `spread` r from the COM they remember, by odometry. Then both lie dormant, without getting hungry, until they sense food.
@@ -77,14 +77,14 @@ Units: **r = one robot radius**. Parameter names match `P` in `sims/v4-relay-cyc
 
 These match Sec. 9 of the paper.
 
-1. **Hearing, pairing and airtime on hardware.** Can a stopped robot hear a click next to running neighbors? What pairing error does radio contact pairing reach on persistent contacts (the sim tolerates 5%)? Can the radio carry about 1 Hz of broadcast gossip for 50 robots?
-2. **Bench numbers.** Force-vs-ADC per sector, 1,000-bump drift, and mecanum pushability; set `skin`, `tnoise`, `tthr` and `brake` from them.
-3. **Why exact positions do not help.** The exact-position oracle does no better than the maps (Sec. 7). Is the maps' smoothing an advantage? Try a low-pass filter on the oracle COM.
-4. **Recruitment and fragmentation.** About a third of the swarm never joins a slug, and several pacemakers make several slugs. Can a faster center win reliably, and can a signalling slug tip keep recruiting?
-5. **Separate hop count from N** in the scaling law, with bodies that stay elongated (a corridor arena).
-6. **A BEECLUST baseline,** and a task where the collective wins: moving through clutter, pushing, or a shared map that a single robot cannot build.
+1. **A task the collective must win.** On both lamps (bright with bearing, dim without) a lone robot culminates more of the swarm than the slug (Sec. 7 and 7.1 of the paper). Pick a task before running it: a gradient too weak for one robot even over time, a goal one robot cannot reach (pushing, crossing a gap), or a site behind clutter. Add a BEECLUST baseline.
+2. **Hearing, pairing and airtime on hardware.** Can a stopped robot hear a click next to running neighbors? What pairing error does radio contact pairing reach on persistent contacts? Can ESP-NOW carry 1 Hz broadcasts of unsent entries (about 11 bytes/s per robot in the sim)?
+3. **Bench numbers.** Force-vs-ADC per sector, 1,000-bump drift, and mecanum pushability; set `skin`, `tnoise`, `tthr` and `brake` from them.
+4. **Why exact positions do not help.** Freshness is ruled out (`oracleposf`). Try a low-pass filter on the oracle COM.
+5. **Recruitment and fragmentation.** The first culminating body is about a quarter of the swarm, and several pacemakers make several slugs. Can a faster center win reliably, and can a signalling slug tip keep recruiting?
+6. **Separate hop count from N** in the scaling law, with bodies that stay elongated (a corridor arena).
 7. **Rumor robustness.** Accept stage changes only from robots touched recently, or from a quorum.
-8. **Interior crawling, scaling past 100 robots** (send only changed entries), and **a C++ port of the brain** with a replay test.
+8. **Interior crawling, scaling past 100 robots**, and **a C++ port of the brain** with a replay test.
 
 ## Suggested first tasks for an agent
 

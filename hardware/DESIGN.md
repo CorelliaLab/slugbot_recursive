@@ -1,4 +1,4 @@
-# Slugbot MVP: system design (v2)
+# Slugbot MVP: system design (v3)
 
 A first build of mecanum-drive robots. Parts cost about **$121 per robot in the camera-assisted build** and about **$164 in the decentralized build** (see `bom.csv`; shared gear is extra). Touch sensing is real from day one. In the **camera-assisted build**, an overhead camera stands in for the senses that touch can't provide yet. The **decentralized build** (end of this file) takes the camera out of the control loop and matches the sensing contract of `sims/v4-relay-cycle.html`.
 
@@ -145,11 +145,15 @@ Robots build their own maps from touch-only messages and aggregate by relaying c
 | Own motion | Encoders | Encoders (quadrature), integrated as odometry |
 | Camera | Required | Optional, ground truth only |
 
+**Floor area.** The sim gives each robot 90 r² of floor (aspect 1.6), with r = 0.1 m the robot radius: 0.9 m² per robot. That is about 18 m² (5.4 × 3.4 m) for 20 robots, 32 m² (7.1 × 4.4 m) for 35, 45 m² (8.5 × 5.3 m) for 50 and 72 m² (10.7 × 6.7 m) for 80. The 3.8 × 2.4 m camera arena above (9 m²) therefore holds about 10 robots at the sim's density. A first build of 20 robots needs a room of about 6 × 4 m, or a 9 m² arena with the density doubled; the sim has not been run at double density.
+
+**Hearing next to running motors.** The sim makes a robot deaf while it drives faster than 0.3 r/s (`deaf`), and in a stress row also while any robot touching it drives (`deafnb`). Bench task: record a click at 0.5, 1 and 1.5 m with the robot stopped and one, two or four touching robots driving, and measure the detection rate.
+
 **Compass alignment.** The maps assume every robot shares one compass frame. A magnetometer gives that frame for free (magnetic north), but each unit has its own hard- and soft-iron bias, a few degrees after calibration and much more near motors and steel tables. The sim gives every robot a fixed heading bias at power-up (5° s.d., `yb0`) on top of random-walk drift. Bench task: calibrate each robot on the arena floor and record its residual bias against the overhead camera; if it exceeds about 10°, align robots at boot against a shared light or a wall.
 
 **Radio airtime.** At 5 Hz with every entry sent to every contact, a robot sends on the order of 10 kB/s, so 50 robots put several Mbit/s on one channel, which ESP-NOW at its default 1 Mbit/s PHY rate cannot carry. A buildable budget: broadcast each robot's own entry and only *changed* entries once per period (not once per contact), at 1–2 Hz, with lifetimes of 8 s. The scaling sweep in the paper shows what lifetime a given rate needs.
 
-**Gossip:** each robot's entry is its ID, the IDs touching each sector with compass bearings, its stage and an at-site flag, with a rising version number (6 + 3 bytes per link in the sim's byte count). At the default 5 Hz a robot offers every fresh entry it holds to every robot it touches. The sweep measures what that costs (`experiments/results/maps_vs_comms.json`, field `bytesPerRobotPerS`; the paper quotes the figure). That is well within ESP-NOW's throughput but not within IR at 38 kHz carrier rates, so an IR channel would need to send only changed entries.
+**Gossip:** each robot's entry is its ID, the IDs touching each sector with compass bearings, its stage and an at-site flag, with a rising version number (6 + 3 bytes per link in the sim's byte count). At the sim's reference setting (5 Hz) a robot offers every fresh entry it holds to every robot it touches; as the Radio airtime paragraph says, that is more than one ESP-NOW channel carries for 50 robots. The sim also has a broadcast mode (`bcast`): once per period a robot sends one frame with only the entries it has not sent before, and every robot that senses touching it keeps the frame. The paper's robustness table runs the whole life cycle at 1 Hz broadcast with 8 s lifetimes and gives its airtime per robot. Either way, an IR channel at 38 kHz carrier rates could carry only the broadcast mode.
 
 **Touch-only messaging options:**
 
@@ -166,7 +170,7 @@ Robots build their own maps from touch-only messages and aggregate by relaying c
 
 **Extra parts per robot** (see `bom.csv`): BNO085 ($29.50), 2 × INMP441 ($9.60), buzzer ($0.66), four phototransistors and a floor reflectance sensor (≈ $3), bringing a robot to about **$164**.
 
-**What the v4 sim says.** All numbers come from `node experiments/run_sweeps.mjs maps` and `cycle`, plotted by `experiments/plot.py`; the paper (Secs. 6–7, Fig. 4–6) quotes them with seeds and confidence intervals. In short: message rate is the budget that matters, the knee follows the hop-count law of Sec. 6.3, and the pairing error is the named open risk. v1's sentence here about "4–5 robot-widths" had no script behind it and is gone.
+**What the v4 sim says.** All numbers come from `node experiments/run_sweeps.mjs maps` and `cycle`, plotted by `experiments/plot.py`; the paper (Secs. 6–7, Fig. 4–6) quotes them with seeds and confidence intervals. In short: message rate is the budget that matters; the knee falls as 1/T in the entry lifetime and grows sublinearly with body size (Sec. 6.3, which also says why the hop-count law proposed in v2 does not hold); hearing while stopped and pairing error are the named open risks. v1's sentence here about "4–5 robot-widths" had no script behind it and is gone.
 
 ## Risks
 

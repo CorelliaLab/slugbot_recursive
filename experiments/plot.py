@@ -36,6 +36,8 @@ plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "axes.edgecol
 
 T95 = {2: 12.71, 3: 4.30, 4: 3.18, 5: 2.78, 6: 2.57, 7: 2.45, 8: 2.36, 9: 2.31, 10: 2.26}
 NUM = {}  # macro name -> text
+DROPPED = []  # knee cells with no crossing (logged, not silent)
+SKIPPED = []  # parts of a full run that could not be made
 
 
 def load(name):
@@ -207,7 +209,9 @@ def knee(xs, ys, level=0.9):
             f = (level - y0) / (y1 - y0)
             return math.exp(math.log(x0) + f * (math.log(x1) - math.log(x0)))
     if pts and pts[0][1] >= level:
+        DROPPED.append("complete at the slowest rate")
         return None  # already complete at the slowest rate tried
+    DROPPED.append("never reaches the level")
     return None
 
 
@@ -231,7 +235,8 @@ def fig_scaling():
             sub = [r for r in sub_rows if keyf(r) == key]
             xs, m, _ = agg(sub, "complete", "mhz")
             k = knee(xs, m)
-            out.append((key, mean([r["hop"] for r in sub]), sub[0]["loss"] / 100, k, xs, m))
+            top = max(r["mhz"] for r in sub)  # h measured where the body is intact (fastest rate), not averaged over broken bodies
+            out.append((key, mean([r["hop"] for r in sub if r["mhz"] == top]), sub[0]["loss"] / 100, k, xs, m))
         return out
     K = knees(main, lambda r: (r["n"], r["ttl"]))
     H = knees(held, lambda r: (r["n"], r["ttl"], r["loss"], r.get("elong", 1)))
@@ -275,6 +280,40 @@ def fig_scaling():
     num("scaleCount", str(len(fit))); num("scaleExpH", bF[1]); num("scaleExpT", bF[2]); num("scaleRtwoFree", r2F)
     num("scaleRtwoT", r2T); num("scaleRtwoLin", r2L); num("scaleRtwoSqrt", r2S); num("scaleRtwoN", r2N); num("scaleExpN", bN[1])
     num("scaleHeldCount", str(len(herr)))
+    if DROPPED:
+        print(f"scaling: {len(DROPPED)} knee cell(s) dropped:", ", ".join(sorted(set(DROPPED))))
+    num("scaleDropped", str(len(DROPPED)))
+    # h averaged over every rate (as in iteration 01) for comparison
+    hall = {}
+    for r in main:
+        hall.setdefault((r["n"], r["ttl"]), []).append(r["hop"])
+    lhA = np.log([mean(hall[(q[0], q[1])]) for q in fit])
+    bA, _ = _lsq(np.c_[one, lhA, lT], lk)
+    num("scaleExpHAll", bA[1])
+    # seed bootstrap: resample seeds within each (N, T) cell, recompute knees and h, refit
+    import random
+    rng = random.Random(7); bh, bt = [], []
+    cells = {}
+    for r in main:
+        cells.setdefault((r["n"], r["ttl"]), {}).setdefault(r["seed"], []).append(r)
+    for _ in range(1000):
+        pts = []
+        for key, bys in cells.items():
+            seeds = list(bys); pick = [rng.choice(seeds) for _ in seeds]
+            sub = [r for s in pick for r in bys[s]]
+            xs, m, _ = agg(sub, "complete", "mhz")
+            k = knee(xs, m)
+            if k is None:
+                continue
+            top = max(r["mhz"] for r in sub)
+            pts.append((math.log(k), math.log(mean([r["hop"] for r in sub if r["mhz"] == top])), math.log(key[1])))
+        if len(pts) >= 4:
+            b, _ = _lsq(np.c_[np.ones(len(pts)), [q[1] for q in pts], [q[2] for q in pts]], [q[0] for q in pts])
+            bh.append(b[1]); bt.append(b[2])
+    DROPPED.clear()
+    bh.sort(); bt.sort()
+    num("scaleExpHLo", bh[int(0.025 * len(bh))]); num("scaleExpHHi", bh[int(0.975 * len(bh)) - 1])
+    num("scaleExpTLo", bt[int(0.025 * len(bt))]); num("scaleExpTHi", bt[int(0.975 * len(bt)) - 1])
     if herr:
         rel = [abs(x[6] - x[5]) / x[6] for x in herr]
         num("scaleHeldErr", 100 * mean(rel), "{:.0f}"); num("scaleHeldErrMax", 100 * max(rel), "{:.0f}")
@@ -298,7 +337,7 @@ def fig_scaling():
 
 
 # ---------------- Fig + table: life-cycle outcomes ----------------
-CONDS = [("default", "Own maps", TEAL), ("oraclepos", "Oracle: exact positions", INK), ("oracle", "Oracle: touching body, no memory", RUST), ("oracleslug", "Oracle: slug robots only (v2)", PLUM), ("nomap", "Touch only, no map", SLATE), ("slowcomms", "0.5 Hz messages", GOLD), ("norelay", "No relay", "#b08a5a")]
+CONDS = [("default", "Own maps", TEAL), ("oraclepos", "Oracle: exact positions", INK), ("oracle", "Oracle: touching body, no memory", RUST), ("oracleslug", "Oracle: slug robots only (v2)", PLUM), ("nomap", "Touch only, no map", SLATE), ("slowcomms", "0.5 Hz messages", GOLD), ("norelay", "No relay", "#b08a5a"), ("photo", "Lone phototaxis, no relay", "#7a9e3a")]
 
 
 def binom_two_sided(k, n):
@@ -373,7 +412,7 @@ def fig_cycle():
     out[-1] = r"\bottomrule"
     out.append(r"\end{tabular}")
     (GEN / "tab_cycle.tex").write_text("\n".join(out) + "\n")
-    for cond, nm in (("default", "Own"), ("oraclepos", "OraclePos"), ("oracle", "Oracle"), ("oracleslug", "OracleSlug"), ("slowcomms", "Slow"), ("norelay", "NoRelay"), ("nomap", "NoMap")):
+    for cond, nm in (("default", "Own"), ("oraclepos", "OraclePos"), ("oracle", "Oracle"), ("oracleslug", "OracleSlug"), ("slowcomms", "Slow"), ("norelay", "NoRelay"), ("nomap", "NoMap"), ("photo", "Photo")):
         sub = [r for r in rows if r["cond"] == cond]
         if not sub:
             continue
@@ -391,7 +430,7 @@ def fig_cycle():
         num(f"runs{nm}", str(len(sub))); num(f"wins{nm}", str(k))
     num("jumpRunsOwn", str(sum(1 for r in rows if r["cond"] == "default" and r.get("blockedJumps", 0) > 0)))
     # paired comparisons against own maps (same n, seed)
-    for b, nm in (("oraclepos", "OraclePos"), ("oracle", "Oracle"), ("oracleslug", "OracleSlug"), ("nomap", "NoMap"), ("slowcomms", "Slow"), ("norelay", "NoRelay")):
+    for b, nm in (("oraclepos", "OraclePos"), ("oracle", "Oracle"), ("oracleslug", "OracleSlug"), ("nomap", "NoMap"), ("slowcomms", "Slow"), ("norelay", "NoRelay"), ("photo", "Photo")):
         s = paired(rows, "default", b, lambda r: r["success"])
         if not s:
             continue
@@ -419,12 +458,38 @@ def fig_cycle():
         sub = [r for r in rows if r["cond"] == "default" and r["n"] == n]
         num(f"succOwnN{['', 'Twenty', 'ThirtyFive', 'Fifty', 'Eighty'][sizes.index(n) + 1]}", 100 * mean([1.0 if r["success"] else 0.0 for r in sub]), "{:.0f}")
     num("cycleSeeds", str(len({r["seed"] for r in rows})))
+    # first culminating body and slugs per run, own maps
+    own = [r for r in rows if r["cond"] == "default" and r["success"]]
+    if own:
+        bf = sorted(r["bodyFrac"] for r in own)
+        num("bodyMedOwnSucc", 100 * bf[len(bf) // 2], "{:.0f}")
+    # own maps pooled over every distinct run (cycle_outcomes + the extra seeds in cycle_robust)
+    try:
+        rob = load("cycle_robust")
+        seen = {(r["n"], r["seed"]): r["success"] for r in rows if r["cond"] == "default"}
+        for r in rob:
+            if r["cond"] == "default":
+                seen.setdefault((r["n"], r["seed"]), r["success"])
+        num("pooledOwnRuns", str(len(seen))); num("pooledOwnWins", str(sum(seen.values())))
+        num("pooledOwnPct", 100 * sum(seen.values()) / len(seen), "{:.0f}")
+    except FileNotFoundError:
+        pass
     num("cycleHorizon", str(rows[0].get("T", 600)))
 
 
 ROBUST = [("default", "Default"), ("pair1", "Pairing error 1\\%"), ("pair2", "Pairing error 2\\%"), ("pair5", "Pairing error 5\\%"),
           ("lossy", "60\\% message loss"), ("settle30", "Settle time 30 s"), ("nolightlimit", "Unlimited light range"),
-          ("hearall", "Hears while driving"), ("nolisten", "Deaf, no listening pauses")]
+          ("hearall", "Hears while driving"), ("nolisten", "Deaf, no listening pauses"),
+          ("deafnb", "Deaf while a neighbour drives"), ("pair15", "Pairing error 15\\%"), ("yb15", "Compass bias 15$^\\circ$"), ("yb30", "Compass bias 30$^\\circ$"),
+          ("lampnoisy", "Lamp range 30 $r$, 30$^\\circ$ noise"), ("hz1", "1 Hz unicast"), ("hz1t8", "1 Hz unicast, $T=8$ s"), ("bcast", "1 Hz broadcast, $T=8$ s")]
+T90 = {10: 1.833, 20: 1.729, 40: 1.685}
+MARGIN = 0.10  # equivalence margin on culminated share (pre-registered)
+
+
+def equiv(d):
+    """Paired 90% CI of the mean difference; equivalent if it lies inside +-MARGIN (two one-sided tests at 5%)."""
+    m = mean(d); h = T90.get(len(d), 1.66) * sd(d) / math.sqrt(len(d))
+    return m - h, m + h, (m - h > -MARGIN and m + h < MARGIN)
 
 
 def tab_robust():
@@ -434,6 +499,7 @@ def tab_robust():
            " & " + " & ".join(f"\\multicolumn{{3}}{{c}}{{$N={n}$}}" for n in sizes) + r" \\",
            "".join(f"\\cmidrule(lr){{{2 + 3 * i}-{4 + 3 * i}}}" for i in range(len(sizes))),
            "Condition & " + " & ".join(["Success (95\\% CI)", "Culminated", "$\\Delta$ paired"] * len(sizes)) + r" \\", r"\midrule"]
+    eqrows = []
     for cond, lab in ROBUST:
         cells = []
         for n in sizes:
@@ -447,13 +513,108 @@ def tab_robust():
                 cells.append("--")
             else:
                 d = [y - x for x, y in paired([r for r in rows if r["n"] == n], "default", cond, lambda r: r["culminatedFrac"])]
-                cells.append(f"{100*mean(d):+.0f} $\\pm$ {100*ci(d):.0f}")
-            nm = {"default": "Def", "pair1": "PairOne", "pair2": "PairTwo", "pair5": "PairFive", "lossy": "Lossy", "settle30": "Settle", "nolightlimit": "NoLim", "hearall": "HearAll", "nolisten": "NoListen"}[cond]
+                lo90, hi90, eq = equiv(d)
+                cells.append(f"{100*mean(d):+.0f} $\\pm$ {100*ci(d):.0f}" + ("$^\\equiv$" if eq else ""))
+                eqrows.append((cond, n, eq, lo90, hi90))
+            nm = {"default": "Def", "pair1": "PairOne", "pair2": "PairTwo", "pair5": "PairFive", "lossy": "Lossy", "settle30": "Settle", "nolightlimit": "NoLim", "hearall": "HearAll", "nolisten": "NoListen",
+                  "deafnb": "DeafNb", "pair15": "PairFifteen", "yb15": "YbFifteen", "yb30": "YbThirty", "lampnoisy": "LampNoisy", "hz1": "HzOne", "hz1t8": "HzOneT", "bcast": "Bcast"}[cond]
+            if cond != "default":
+                num(f"rob{nm}{sz_name(n)}Lo", 100 * lo90, "{:+.0f}"); num(f"rob{nm}{sz_name(n)}Hi", 100 * hi90, "{:+.0f}")
+                num(f"rob{nm}{sz_name(n)}Eq", "yes" if eq else "no")
             sz = {20: "Twenty", 50: "Fifty"}.get(n, str(n))
             num(f"rob{nm}{sz}", str(k)); num(f"rob{nm}{sz}Cul", 100 * mean([r["culminatedFrac"] for r in sub]), "{:.0f}")
         out.append(lab + " & " + " & ".join(cells) + r" \\")
     out += [r"\bottomrule", r"\end{tabular}"]
     (GEN / "tab_robust.tex").write_text("\n".join(out) + "\n")
+    num("eqMargin", 100 * MARGIN, "{:.0f}")
+    num("eqCount", str(sum(1 for e in eqrows if e[2]))); num("eqTotal", str(len(eqrows)))
+    by = defaultdict(list)
+    for r in rows:
+        by[(r["n"], r["seed"])].append(r)
+    bb = [r["bytesPerS"] for r in rows if r["cond"] == "bcast" and r["n"] == 50 and "bytesPerS" in r]
+    bd = [r["bytesPerS"] for r in rows if r["cond"] == "default" and r["n"] == 50 and "bytesPerS" in r]
+    if bb:
+        num("bytesBcastFifty", mean(bb), "{:.0f}"); num("kbitBcastFifty", mean(bb) * 50 * 8 / 1000, "{:.0f}")
+    if bd:
+        num("bytesDefFifty", mean(bd), "{:.0f}"); num("kbitDefFifty", mean(bd) * 50 * 8 / 1000, "{:.0f}")
+
+
+def sz_name(n):
+    return {20: "Twenty", 35: "ThirtyFive", 50: "Fifty", 80: "Eighty"}.get(n, str(n))
+
+
+MECH = [("ttl1", "Entry lifetime 1 s"), ("ttl2", "Entry lifetime 2 s"), ("ttl8", "Entry lifetime 8 s"),
+        ("oracleposf", "Exact positions, refreshed at 4 Hz"), ("oracleposc", "Exact positions, map members in contact only"),
+        ("oraclewin", "Touching body, remembered for $T$"), ("refr0", "Refractory 0 s"), ("refr1", "Refractory 1 s"), ("food", "Start with food")]
+
+
+def tab_mech():
+    """Mechanism and biology ablations, paired against own maps (default) from cycle_outcomes on the same (N, seed)."""
+    rows = load("cycle_mech") + [r for r in load("cycle_outcomes") if r["cond"] in ("default", "oraclepos", "oracle")]
+    out = [r"\begin{tabular}{@{}l r r r r r@{}}", r"\toprule",
+           r"Condition (40 runs) & Success & Culminated & $\Delta$ culminated vs.\ own maps (95\% CI) & McNemar own:other & First body \\", r"\midrule"]
+    names = {"ttl1": "TtlOne", "ttl2": "TtlTwo", "ttl8": "TtlEight", "oracleposf": "PosF", "oracleposc": "PosC", "oraclewin": "Win", "refr0": "RefrZero", "refr1": "RefrOne", "food": "Food"}
+    for cond, lab in [("default", "Own maps (entry lifetime 4 s, refractory 4 s)")] + MECH[:6] + [("SEP", "")] + MECH[6:]:
+        if cond == "SEP":
+            out.append(r"\midrule"); continue
+        sub = [r for r in rows if r["cond"] == cond]
+        if not sub:
+            continue
+        k = sum(1 for r in sub if r["success"])
+        cells = [f"{k}/{len(sub)}", f"{100*mean([r['culminatedFrac'] for r in sub]):.0f}\\%"]
+        if cond == "default":
+            cells += ["--", "--"]
+        else:
+            d = [y - x for x, y in paired(rows, "default", cond, lambda r: r["culminatedFrac"])]
+            s = paired(rows, "default", cond, lambda r: r["success"])
+            ow = sum(1 for x, y in s if x and not y); ot = sum(1 for x, y in s if y and not x)
+            cells += [f"{100*mean(d):+.1f} ({100*(mean(d)-ci(d)):+.1f} to {100*(mean(d)+ci(d)):+.1f})", f"{ow}:{ot}"]
+            nm = names[cond]
+            num(f"mech{nm}Succ", str(k)); num(f"mech{nm}Cul", 100 * mean([r["culminatedFrac"] for r in sub]), "{:.0f}")
+            num(f"mech{nm}D", 100 * mean(d), "{:+.1f}"); num(f"mech{nm}DLo", 100 * (mean(d) - ci(d)), "{:+.1f}"); num(f"mech{nm}DHi", 100 * (mean(d) + ci(d)), "{:+.1f}")
+            num(f"mech{nm}McP", binom_two_sided(min(ow, ot), ow + ot), "{:.2g}")
+            num(f"mech{nm}Body", 100 * mean([r["bodyFrac"] for r in sub]), "{:.0f}")
+            ts = [r["tSlug"] for r in sub if r["tSlug"] is not None]
+            num(f"mech{nm}TSlug", mean(ts), "{:.0f}")
+        cells.append(f"{100*mean([r['bodyFrac'] for r in sub]):.0f}\\%")
+        out.append(lab + " & " + " & ".join(cells) + r" \\")
+    ts = [r["tSlug"] for r in rows if r["cond"] == "default" and r["tSlug"] is not None]
+    num("mechOwnTSlug", mean(ts), "{:.0f}")
+    out += [r"\bottomrule", r"\end{tabular}"]
+    (GEN / "tab_mech.tex").write_text("\n".join(out) + "\n")
+
+
+DIM = [("dim", "Own maps + light fit across the map"), ("dimnofit", "Own maps, no light fit"), ("dimphoto", "Lone run-and-tumble, no relay"), ("dimnomap", "Touch only, no map"),
+       ("dimw", "White noise: own maps + fit"), ("dimwphoto", "White noise: lone run-and-tumble")]
+
+
+def tab_dim():
+    rows = load("cycle_dim")
+    sizes = sorted({r["n"] for r in rows})
+    out = [r"\begin{tabular}{@{}l " + "r r " * len(sizes) + "r@{}}", r"\toprule",
+           " & " + " & ".join(f"\\multicolumn{{2}}{{c}}{{$N={n}$}}" for n in sizes) + r" & \\",
+           "".join(f"\\cmidrule(lr){{{2 + 2 * i}-{3 + 2 * i}}}" for i in range(len(sizes))),
+           "Arm & " + " & ".join(["Success", "Culm."] * len(sizes)) + r" & $\Delta$ culm.\ vs.\ first row (95\% CI) \\", r"\midrule"]
+    names = {"dim": "Fit", "dimnofit": "NoFit", "dimphoto": "Photo", "dimnomap": "NoMap", "dimw": "WFit", "dimwphoto": "WPhoto"}
+    for cond, lab in DIM:
+        cells = []
+        for n in sizes:
+            sub = [r for r in rows if r["cond"] == cond and r["n"] == n]
+            cells += [f"{sum(1 for r in sub if r['success'])}/{len(sub)}", f"{100*mean([r['culminatedFrac'] for r in sub]):.0f}\\%"]
+        sub = [r for r in rows if r["cond"] == cond]
+        nm = names[cond]
+        num(f"dim{nm}Cul", 100 * mean([r["culminatedFrac"] for r in sub]), "{:.0f}"); num(f"dim{nm}Succ", str(sum(1 for r in sub if r["success"])))
+        num(f"dim{nm}Runs", str(len(sub)))
+        ref = "dimw" if cond == "dimwphoto" else "dim"
+        if cond in (ref,):
+            cells.append("--")
+        else:
+            d = [y - x for x, y in paired(rows, ref, cond, lambda r: r["culminatedFrac"])]
+            cells.append(f"{100*mean(d):+.1f} ({100*(mean(d)-ci(d)):+.1f} to {100*(mean(d)+ci(d)):+.1f})")
+            num(f"dim{nm}D", 100 * mean(d), "{:+.1f}"); num(f"dim{nm}DLo", 100 * (mean(d) - ci(d)), "{:+.1f}"); num(f"dim{nm}DHi", 100 * (mean(d) + ci(d)), "{:+.1f}")
+        out.append(lab + " & " + " & ".join(cells) + r" \\")
+    out += [r"\bottomrule", r"\end{tabular}"]
+    (GEN / "tab_dim.tex").write_text("\n".join(out) + "\n")
     num("robSeeds", str(len({r["seed"] for r in rows})))
 
 
@@ -579,7 +740,7 @@ def write_numbers():
             m = re.match(r"\\newcommand\{\\(\w+)\}\{(.*)\}$", line)
             if m:
                 old[m.group(1)] = m.group(2)
-    merged = {**old, **NUM}
+    merged = {**old, **NUM} if PARTIAL else dict(NUM)
     NUM.clear(); NUM.update(merged)
     lines = ["% Generated by experiments/plot.py from experiments/results/*.json. Do not edit by hand."]
     for k in sorted(NUM):
@@ -591,11 +752,18 @@ if __name__ == "__main__":
     import sys
     want = set(sys.argv[1:])
     for name, f in [("slug", fig_slug), ("slug4", tab_slug4), ("maps", fig_maps), ("scaling", fig_scaling), ("cycle", fig_cycle), ("robust", tab_robust),
+                    ("mech", tab_mech), ("dim", tab_dim),
                     ("teaser", fig_teaser), ("waves", fig_waves), ("snap", fig_mapsnap)]:
         if not want or name in want:
             try:
                 f()
             except FileNotFoundError as e:
                 print("skipped", name, "(missing", pathlib.Path(e.filename).name + ")")
+                SKIPPED.append(name)
+    # A full run rewrites numbers.tex from scratch, so no stale macro survives. A partial run, or a full run where a part
+    # was skipped (run `node experiments/record.mjs` first for the teaser, waves and snapshot), keeps the numbers it did not recompute.
+    PARTIAL = bool(want) or bool(SKIPPED)
+    if SKIPPED and not want:
+        print("WARNING: kept old numbers for skipped parts:", ", ".join(SKIPPED))
     write_numbers()
     print("figures written to", FIG, "and numbers to", GEN / "numbers.tex")

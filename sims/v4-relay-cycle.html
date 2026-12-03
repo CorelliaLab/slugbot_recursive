@@ -95,9 +95,9 @@ code{font-size:13px;color:var(--chalk)}
 <tr><td>Own clock</td><td>Elapsed time</td><td>Per-robot rate error</td><td>All timers, entry ages</td></tr>
 <tr><td>Two microphones</td><td>Bearing of the nearest click pulse, with front/back ambiguity</td><td>Bearing noise, 15 r range; deaf while driving faster than 0.3 r/s, so robots stop to listen</td><td>Aggregate</td></tr>
 <tr><td>Food sensor</td><td>On food (contact), and a direction to food within smell range</td><td>Direction noise</td><td>Feed</td></tr>
-<tr><td>Light sensor</td><td>Direction and intensity of the lamp (the dispersal site)</td><td>Detected only within 60 r; direction noise; intensity saturates and is quantized to 8 levels</td><td>Slug, culminate</td></tr>
+<tr><td>Light sensor</td><td>Direction and intensity of the lamp (the dispersal site)</td><td>Detected only within 60 r; direction noise; intensity saturates and is quantized to 8 levels. Dim-lamp mode (<code>lmode</code> 1): no direction, a shallow 8-level gradient with a drifting per-robot offset</td><td>Slug, culminate</td></tr>
 <tr><td>Wheel odometry</td><td>Its own commanded motion, integrated</td><td>Encoder noise; shoves are invisible</td><td>Spore</td></tr>
-<tr><td>Oracle (off by default)</td><td>True slug COM, size and distance to the site</td><td>None; for comparison only</td><td>Slug</td></tr>
+<tr><td>Oracle (off by default)</td><td>A COM and size for the robot's body, from ground truth (modes in <code>AGENTS.md</code>: exact positions of the robot's map members, refreshed or not, only those in contact, the touching body with or without memory, v2 slug robots)</td><td>None; for comparison only</td><td>Slug</td></tr>
 </table></div>
 <p class="note">Robots do <b>not</b> know the swarm size, their position, the arena walls (except by touching them), where the food or lamp is (beyond the sensors above), or anyone's true ID except through pairing.</p>
 

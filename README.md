@@ -8,20 +8,20 @@ Small wheeled robots whose only map-building channel is physical contact (they a
 
 This repository is **perspective v3**: an idea, four runnable simulations, the sweeps behind every number, a buildable hardware starting point, and a short paper. It was rebuilt from the self-review of [perspective v1](https://github.com/CorelliaLab/slugbot) (five reviewer agents and a meta-reviewer, kept unedited in `reviews/archive/v1/`); [`reviews/RESPONSE.md`](reviews/RESPONSE.md) answers them point by point. It's laid out so you can hand the whole thing to an AI coding agent and keep building. Start with [`AGENTS.md`](AGENTS.md).
 
-- **Project site:** https://corellialab.github.io/slugbot_redux/
+- **Project site:** https://corellialab.github.io/slugbot_recursive/
 - **Paper:** `paper/slugbot-perspective.pdf` (LaTeX source in `paper/`)
 
-## What changed in v3 (iteration 01)
+## What changed in iteration 02
 
-Iteration 01 answers the baseline review of v2 (`reviews/iter_00/`); point-by-point answers are in [`reviews/RESPONSE.md`](reviews/RESPONSE.md).
+Iteration 02 answers the review of iteration 01 (`reviews/iter_01/`); point-by-point answers are in [`reviews/RESPONSE.md`](reviews/RESPONSE.md), and the hypotheses were written down before the runs in [`experiments/PREREG_iter02.md`](experiments/PREREG_iter02.md). All numbers below are generated (`paper/generated/numbers.tex`).
 
-- **The maps are shown to matter.** A touch-only arm (no map) succeeds in 1 of 40 life cycles, against 29 of 40 on maps. An oracle with exact positions for the same robots does no better (21 of 40). Oracles that change *which* robots count as the body do worse.
-- **Paired statistics** on every comparison, a threshold sweep for the success definition, and a slug metric measured on the largest body (degraded maps now visibly fail it).
-- **Hardware-honest channels.** Microphones are deaf while driving and robots pause to listen; the lamp has a 6 m range and quantized intensity; pairing errors persist per contact and name nearby robots; messages go only to sensed contacts by the paired ID; robots boot with a compass bias; the brain gets a frozen parameter list with no N.
-- **Bug fixes.** A lapsed robot can no longer drag a migrating slug into the next cycle by rumor; the no-light fallback no longer points at the lamp.
-- **The scaling law, refitted:** the knee goes as T^-1.09 and h^0.54, with the 1/(1-p) loss factor confirmed on held-out points.
-- **Biology:** dormant spores and stalk until food returns; culmination when a fifth of the map is in the light; corrected comparison table.
-- **Related work:** BEECLUST, pulse-coupled oscillators, cockroach aggregation, cooperative localization.
+- **An honest baseline.** A lone robot heading straight for the lamp culminates 89% of the swarm, against 59% for slugs on their own maps. On a dim lamp with no bearing, slugs that fit the light gradient across their maps culminate twice as often as slugs that do not (52% vs 25%), but a lone run-and-tumble robot still does better (81%). Neither benchmark needs the collective yet.
+- **What the map supplies.** Membership that outlasts contact: an exact-position oracle cut down to robots currently in contact collapses (2 of 40 runs succeed), while the true contact body remembered for a few seconds recovers most of the gap. Fresher geometry does not explain the oracle results.
+- **A buildable radio.** A broadcast mode (one frame per second with only unsent entries) runs the cycle on about 11 bytes/s per robot, equivalent to the 5 Hz default within 10 points at N = 50.
+- **Biology that bites.** No refractory period costs 24 points of culminated share; starting with food changes nothing.
+- **Equivalence margins** for every "tolerated" claim, culminated share as the primary endpoint, compass, neighbour-deafness and lamp stress rows, and scaling exponents with bootstrap intervals.
+
+The v3 iteration 01 changes (touch-only control, paired statistics, deaf-while-driving hearing, refitted scaling law) are summarized in `reviews/iter_01/RESPONSE.md`.
 
 ## What's here
 
