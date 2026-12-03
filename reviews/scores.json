@@ -109,6 +109,61 @@
      "a Reject recommendation"
     ]
    }
+  },
+  {
+   "iter": 2,
+   "note": "Phototaxis baseline, pre-registered dim lamp, broadcast radio, mechanism/biology ablations, equivalence margins",
+   "cost": "5 reviewers + postdoc, ~0.9M subagent tokens; ~920 life-cycle runs (~2.5 h on 4 cores, three container restarts)",
+   "raw": {
+    "A1": 7.0,
+    "A2": 6.0,
+    "R1": 4.0,
+    "R2": 5.0,
+    "C1": 7.0,
+    "C2": 6.0,
+    "B1": 6.0,
+    "B2": 5.0,
+    "N1": 7.0,
+    "N2": 6.0,
+    "P1": 7.0,
+    "P2": 8.0
+   },
+   "final": {
+    "A1": 7.0,
+    "A2": 6.0,
+    "R1": 4.0,
+    "R2": 5.0,
+    "C1": 6.0,
+    "C2": 6.0,
+    "B1": 6.0,
+    "B2": 5.0,
+    "N1": 7.0,
+    "N2": 6.0,
+    "P1": 7.0,
+    "P2": 8.0
+   },
+   "rollup": 6.083,
+   "recommendations": {
+    "Advisor": "Major revision",
+    "Reviewer 2": "Reject",
+    "Champion": "Minor revision",
+    "Builder": "Major revision",
+    "Naturalist": "Major revision",
+    "Postdoc": "Major revision"
+   },
+   "venues": {
+    "Frontiers in Robotics and AI (perspective)": [
+     "roll-up 6.08 < 6.5",
+     "below floor 5: R1",
+     "a Reject recommendation"
+    ],
+    "ANTS / DARS (full paper)": [
+     "roll-up 6.08 < 7.5",
+     "below floor 6: R1, R2, B2",
+     "core < 7: A2, R1, R2",
+     "a Reject recommendation"
+    ]
+   }
   }
  ]
 }
