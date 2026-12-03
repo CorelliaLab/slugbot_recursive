@@ -51,17 +51,26 @@ Rescoring with both complaints set aside plausibly puts the paper near the 6.5 F
 Ordered by how much ground I think each one buys back for its cost.
 
 1. **An edit-landed verification pass (cheap, high value).** After revising and before freezing the snapshot, extract every "Done" claim in `RESPONSE.md` along with its before and after phrases. Then grep the `.tex` and the PDF text for them. Any hit blocks the freeze. This is a script plus a checklist, not another agent. It would have saved most of what iteration 03 lost on A1 and P1.
-2. **A premise check on reviewer complaints (cheap).** Before acting on a major item, ask what physical or scope assumption the complaint rests on, and whether the paper states the opposite. If the paper is silent, fix the silence (as with the lamp geometry). If the complaint is out of scope (as with bench data), decline it in `RESPONSE.md` with a reason. The Postdoc already verifies facts, so extend its table with a **Premise** column: valid / wrong premise / out of scope. Only valid items should count against the score.
-3. **A fresh outside reviewer at the end (moderate).** Run one review by a different model family, or by a human colleague, on the final snapshot only, with no history. It doesn't need to be in every round. Its job is to calibrate the in-loop score, not to steer.
-4. **Name the shared blind spots.** A writer and reviewer from the same model agree on what "sounds rigorous" and miss the same things. Candidates seen here:
+2. **Track cost against gain (cheap).** We logged scores carefully but costs only loosely, so the stop rule could only see score, not what each point cost. Here is what the scorecards' **Cost** lines recorded:
+
+   | Iteration | Δ roll-up | Review-panel tokens | Wall time | Compute |
+   | --- | ---: | --- | --- | --- |
+   | 01 | +0.42 | ~0.8M | ~1.5 h (panel) | sweeps ~3 h on 4 cores |
+   | 02 | +0.17 | ~0.9M | not recorded | ~920 runs, ~2.5 h on 4 cores |
+   | 03 | +0.08 | not recorded | not recorded | ~1,100 runs |
+
+   **The writer's side was never recorded in any iteration.** That means the tokens and hours spent revising, and the human time spent reading and steering, are missing. From what was logged, the panel cost alone went from about 0.5 points per million tokens in iteration 01 to about 0.2 in iteration 02. Iteration 03 almost certainly did worse. The fix: `tools/score.py` takes required `--tokens`, `--hours` and `--human-min` arguments for both the writer and the panel, writes them into `scores.json`, and `SCORES.md` shows a **points per M tokens** row. A cost-aware stop rule could then say something like "stop when a round buys less than 0.1 points per million tokens", next to the plateau rule.
+3. **A premise check on reviewer complaints (cheap).** Before acting on a major item, ask what physical or scope assumption the complaint rests on, and whether the paper states the opposite. If the paper is silent, fix the silence (as with the lamp geometry). If the complaint is out of scope (as with bench data), decline it in `RESPONSE.md` with a reason. The Postdoc already verifies facts, so extend its table with a **Premise** column: valid / wrong premise / out of scope. Only valid items should count against the score.
+4. **A fresh outside reviewer at the end (moderate).** Run one review by a different model family, or by a human colleague, on the final snapshot only, with no history. It doesn't need to be in every round. Its job is to calibrate the in-loop score, not to steer.
+5. **Name the shared blind spots.** A writer and reviewer from the same model agree on what "sounds rigorous" and miss the same things. Candidates seen here:
    - Neither side asked where the lamp physically is.
    - Both treated more controls as better, with no stop on scope.
    - Both kept to phrase-level edits that a grep could have checked.
 
    Countermeasures: a persona whose only job is to list *unstated physical assumptions*; one human-written review question per round; or the outside reviewer above.
-5. **Split "revision" from "new research" in the Must list.** Mark each Must item **R** (revision: wording, an existing analysis, a scope statement) or **N** (new research: a new task, new hardware). The loop does R items. N items go to a "next paper" list and are not counted against this paper's score. This keeps one persona from becoming a constant.
-6. **Average out noise where it matters.** Keep one panel per iteration. But when a stop or pass decision depends on a number within 0.3 of a bar, re-run only the two or three personas nearest the bar and average them. That is cheaper than a full panel, and it avoids stopping or declaring a pass on noise.
-7. **Use cheaper differential reviews between full panels.** For a round that only changes wording, have the Postdoc re-review just the diff against the last Must list instead of convening six agents. Save full panels for rounds that change results.
+6. **Split "revision" from "new research" in the Must list.** Mark each Must item **R** (revision: wording, an existing analysis, a scope statement) or **N** (new research: a new task, new hardware). The loop does R items. N items go to a "next paper" list and are not counted against this paper's score. This keeps one persona from becoming a constant.
+7. **Average out noise where it matters.** Keep one panel per iteration. But when a stop or pass decision depends on a number within 0.3 of a bar, re-run only the two or three personas nearest the bar and average them. That is cheaper than a full panel, and it avoids stopping or declaring a pass on noise.
+8. **Use cheaper differential reviews between full panels.** For a round that only changes wording, have the Postdoc re-review just the diff against the last Must list instead of convening six agents. Save full panels for rounds that change results.
 
 ---
 
@@ -80,7 +89,7 @@ Ordered by how much ground I think each one buys back for its cost.
 | S5 | **Premise checking** | Disagree with occlusion and bench data, with reasons. | Before accepting a criticism, name the assumption under it. Fix what the paper leaves unsaid. Decline what is out of scope, in writing. |
 | S6 | **A response letter is a contract** | See "Done" items that weren't done cost points. | Never write "Done" without checking the final text. Grep the PDF for every phrase you said you removed. |
 | S7 | **Telling noise from signal** | Learn that a ±1 move on one criterion, or +0.08 overall, isn't evidence. | Before reacting to a score or a reviewer's mood, ask how large the noise is. |
-| S8 | **Knowing when to stop** | Watch the gains fade and accept a plateau rule set in advance. | Set the stop criteria and the venue bar before you start revising, not when you are tired. |
+| S8 | **Knowing when to stop** | Watch the gains fade and accept a plateau rule set in advance. | Set the stop criteria and the venue bar before you start revising, not when you are tired. Log what each round costs (your hours too), so you stop on cost per point, not just on score. |
 | S9 | **Scoping to the venue** | Separate what a perspective needs from what a full paper needs. | Choose the venue first. Its bar decides which experiments are required and which belong to the next paper. |
 | S10 | **Honest negatives as a strength** | Put "neither benchmark needs the collective yet" in the abstract and see it hold up. | Report the negative result early and plainly. Reviewers trust everything else more. |
 
@@ -109,5 +118,6 @@ These are candidate entries to expand later, after this document has been read:
 - `response-contract-check`: grep the final text for every "Done" item in a response letter.
 - `premise-check`: classify each reviewer complaint as valid / wrong premise / out of scope, with evidence.
 - `noise-aware-scoring`: estimate reviewer noise and refuse to act on changes below it.
+- `cost-per-point`: log writer and reviewer tokens, hours and human minutes each round, and stop when the points bought per unit of cost fall below a set floor.
 - `stop-rules-up-front`: set the venue bar, iteration cap and plateau threshold before revising.
 - `revision-vs-research-split`: tag Must items R or N, and route N items to a next-paper list.
