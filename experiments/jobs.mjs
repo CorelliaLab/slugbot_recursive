@@ -146,18 +146,29 @@ export const CONDS = {
   refr0: { refr: 0 }, refr1: { refr: 1 }, food: { food0: 3 },
   // hardware stress: compass bias, neighbours' motors deafen, short noisy lamp, high pairing error
   yb15: { yb0: 15 }, yb30: { yb0: 30 }, deafnb: { deafnb: 1 }, lampnoisy: { lrange: 30, ln: 30 }, pair15: { pairerr: 15 },
+  // iteration 03 (experiments/PREREG_iter03.md). Dim-lamp controls that can fail: each slug robot on its own temporal gradient (dimind),
+  // plane fit on levels shuffled across map members (dimperm); and a gradient-steepness axis (lgain 0.5 / 2) for dim, dimind, dimphoto.
+  dimind: { lmode: 1, gind: 1, siteI: 1 }, dimperm: { lmode: 1, gfit: 1, gperm: 1, siteI: 1 },
+  dimlo: { lmode: 1, gfit: 1, siteI: 1, lgain: 0.5 }, dimindlo: { lmode: 1, gind: 1, siteI: 1, lgain: 0.5 }, dimphotolo: { lmode: 1, photo: 1, relay: 0, siteI: 1, lgain: 0.5 },
+  dimhi: { lmode: 1, gfit: 1, siteI: 1, lgain: 2 }, dimindhi: { lmode: 1, gind: 1, siteI: 1, lgain: 2 }, dimphotohi: { lmode: 1, photo: 1, relay: 0, siteI: 1, lgain: 2 },
+  // every hardware stress at once (the iteration 02 Builder's combination), for own maps and touch-only steering
+  combo: { bcast: 1, mhz: 1, ttl: 8, deafnb: 1, yb0: 15, pairerr: 5, lrange: 30, ln: 30 },
+  combonomap: { bcast: 1, mhz: 1, ttl: 8, deafnb: 1, yb0: 15, pairerr: 5, lrange: 30, ln: 30, nomap: 1 },
+  // the mechanism contrasts under the buildable radio
+  bcastnomap: { bcast: 1, mhz: 1, ttl: 8, nomap: 1 }, bcastpos: { bcast: 1, mhz: 1, ttl: 8 }, bcastposc: { bcast: 1, mhz: 1, ttl: 8 }, bcastwin: { bcast: 1, mhz: 1, ttl: 8 },
+  // smoothing vs membership: touching component, no memory, COM low-pass filtered with tau = ttl
+  oraclelp: {},
+  // a feeding test with enough food to matter: more patches, each lasting longer
+  feed: { food0: 6, eat: 4 },
 };
+const ORACLE = { oracle: true, oracleslug: 'slug', oraclepos: 'pos', oracleposf: 'posf', oracleposc: 'posc', oraclewin: 'win', oraclelp: 'lp', bcastpos: 'pos', bcastposc: 'posc', bcastwin: 'win' };
 export function v4cycle({ n, seed, cond, over: extra = {}, T = 600 }) {
   const sim = loadSim('v4-relay-cycle.html', { seed });
   Object.assign(sim.P, { food0: 0, n, regrow: 1e9 }, CONDS[cond] || {}, extra);
   sim.build();
-  if (cond === 'oracle') sim.opt.oracle = true;
-  if (cond === 'oracleslug') sim.opt.oracle = 'slug';
-  if (cond === 'oraclepos') sim.opt.oracle = 'pos';
-  if (cond === 'oracleposf') sim.opt.oracle = 'posf';
-  if (cond === 'oracleposc') sim.opt.oracle = 'posc';
-  if (cond === 'oraclewin') sim.opt.oracle = 'win';
+  if (ORACLE[cond]) sim.opt.oracle = ORACLE[cond];
   const L = sim.env.lamp, marks = {}; let maxGrow = 0, maxSlugs = 0, slugCom0 = null, arrival = null, frontDist = null, growCount = 0, jumps = 0;
+  let slugBytes = 0, slugRobotS = 0, lastBytes = sim.U.map((u) => u.m.bytes); const everStalk = new Set(), everDisp = new Set();
   const everSlug = new Set(), everGrow = new Set(), prev = sim.U.map((u) => [u.m.cycle, u.m.stage]);
   const comps = (sel) => { // bodies among the selected robots: linked by gaps under one robot-width (4 r centre to centre)
     const idx = sim.U.map((u, i) => (sel(u) ? i : -1)).filter((i) => i >= 0), seen = new Set(), out = [];
@@ -168,7 +179,8 @@ export function v4cycle({ n, seed, cond, over: extra = {}, T = 600 }) {
     const U = s.U;
     U.forEach((u, i) => { const [c0, s0] = prev[i]; if (u.m.cycle > c0 && s0 >= 2 && u.m.stage >= 2) jumps++; prev[i] = [u.m.cycle, u.m.stage]; });
     if (!marks.pace && U.some((u) => u.m.pace && u.m.stage === 1)) marks.pace = t;
-    for (const u of U) { if (u.m.stage >= 2) everSlug.add(u.id); if (u.m.stage >= 3) everGrow.add(u.id); }
+    for (const u of U) { if (u.m.stage >= 2) everSlug.add(u.id); if (u.m.stage >= 3) everGrow.add(u.id); if (u.m.stage === 4) { everDisp.add(u.id); if (u.m.role === 'stalk') everStalk.add(u.id); } }
+    U.forEach((u, i) => { if (u.m.stage === 2) { slugBytes += u.m.bytes - lastBytes[i]; slugRobotS += 0.5; } lastBytes[i] = u.m.bytes; });
     const slugs = comps((u) => u.m.stage === 2).filter((c) => c.length >= 3);
     if (slugs.length > maxSlugs) maxSlugs = slugs.length;
     if (!marks.slug && slugs.length) { marks.slug = t; }
@@ -190,7 +202,7 @@ export function v4cycle({ n, seed, cond, over: extra = {}, T = 600 }) {
   return {
     n, seed, cond, T, tPace: marks.pace ?? null, tSlug: marks.slug ?? null, tGrow: marks.grow ?? null, tSpore: marks.spore ?? null,
     arrival, frontDist, arrived, bodySize: growCount, bodyFrac: growCount / n, maxGrowFrac: maxGrow, culminatedFrac, maxSlugs, joinedFrac,
-    retention: everSlug.size ? everGrow.size / everSlug.size : 0, bytesPerS: sim.U.reduce((a, u) => a + u.m.bytes, 0) / n / T, migSpeed, jumps, blockedJumps: sim.U.reduce((a, u) => a + (u.m.blocked || 0), 0),
+    retention: everSlug.size ? everGrow.size / everSlug.size : 0, bytesPerS: sim.U.reduce((a, u) => a + u.m.bytes, 0) / n / T, bytesSlug: slugRobotS ? slugBytes / slugRobotS : null, stalkFrac: everDisp.size ? everStalk.size / everDisp.size : null, nDisp: everDisp.size, migSpeed, jumps, blockedJumps: sim.U.reduce((a, u) => a + (u.m.blocked || 0), 0),
     success: !!(arrived && culminatedFrac >= 0.5),
   };
 }

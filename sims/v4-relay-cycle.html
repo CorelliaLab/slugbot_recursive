@@ -165,6 +165,7 @@ function computeMap(m,P){
  if(m.en>m.enMax+1){m.enMax=m.en;m.enT=m.lt}
  // collective light sensing: fit a plane to the light levels the map's robots report, at their map positions
  m.grad=null;if(P.gfit){let k=0,sx=0,sy=0,sI=0;const pts=[];for(const [id,I] of lv){const p=pos.get(id);if(p){pts.push([p[0],p[1],I]);sx+=p[0];sy+=p[1];sI+=I;k++}}
+  if(P.gperm)for(let a=pts.length-1;a>0;a--){const b=Math.floor(Math.random()*(a+1)),q=pts[a][2];pts[a][2]=pts[b][2];pts[b][2]=q} // control: levels shuffled across members
   if(k>=P.nmin){sx/=k;sy/=k;sI/=k;let xx=0,xy=0,yy=0,xI=0,yI=0;for(const [x,y,I] of pts){const a=x-sx,b=y-sy,c=I-sI;xx+=a*a;xy+=a*b;yy+=b*b;xI+=a*c;yI+=b*c}
    const det=xx*yy-xy*xy;if(det>1e-9){const bx=(yy*xI-xy*yI)/det,by=(xx*yI-xy*xI)/det,bl=Math.hypot(bx,by);if(bl>0)m.grad=[bx/bl,by/bl]}}}
  m.esite=null;m.esh=0;let bd=1e9;for(const id of sites){const p=pos.get(id);if(p){m.esh+=1/pos.size;const d=Math.hypot(p[0]-m.erel[0],p[1]-m.erel[1]);if(d<bd){bd=d;m.esite=p}}}
@@ -261,7 +262,9 @@ function step(m,obs,P){
   m.slugT+=dt;
   if(m.slugT>P.slugmax||((obs.oracle?obs.oracle.n:m.en)<=1&&act===0&&m.lost>3)){setStage(m,m.cycle+1,0,P);r=wander(m,obs,dt,P)}
   else{
-   const g0=m.light||(P.gfit&&m.grad)||m.hd||m.rh,gx=g0[0],gy=g0[1];
+   if(P.gind&&!m.light&&m.Iav!==null){m.runT+=dt;if(m.Ib===null||m.Iav>m.Ib)m.Ib=m.Iav; // control: each slug robot follows its own temporal gradient (run and tumble on its heading)
+    if(!m.ih||(m.runT>3&&m.Iav<m.Ib-0.02)||m.runT>15){const a=Math.random()*TAU;m.ih=[Math.cos(a),Math.sin(a)];m.runT=0;m.Ib=m.Iav}}
+   const g0=m.light||(P.gfit&&m.grad)||(P.gind&&m.ih)||m.hd||m.rh,gx=g0[0],gy=g0[1];
    const a=Math.min(1,dt/P.htau);m.hd=m.hd?[m.hd[0]*(1-a)+gx*a,m.hd[1]*(1-a)+gy*a]:[gx,gy];const hl=Math.hypot(m.hd[0],m.hd[1])||1;m.hd=[m.hd[0]/hl,m.hd[1]/hl];
    let C=obs.oracle?obs.oracle.com:m.erel,cnt=obs.oracle?obs.oracle.n:m.en;
    if(P.nomap&&!obs.oracle){const [tx,ty]=touchVec(obs),tl=Math.hypot(tx,ty);C=tl>0?[2*tx/tl,2*ty/tl]:[0,0];cnt=Math.max(1,n+1)} // ablation: steer on touch alone, no map
@@ -298,7 +301,7 @@ const R=1,TAU=Math.PI*2,SEC=Math.PI/4,DEG=Math.PI/180,FR=2.5;
 const P={n:50,food0:3,wv:0.7,smell:6,h0:10,hcomp:25,eat:1,regrow:60,
  relay:1,hear:15,bnoise:10,delay:0.3,refr:4,pace:6,chemo:4,resolve:45,rotw:60,nmin:8,settleT:10,
  mhz:5,loss:10,ttl:4,drift:0.5,maphz:4,sweeps:4,clk:1,pairerr:0,skin:0.08,tnoise:0.05,tthr:0.1,odo:3,ln:10,lrange:60,yb0:5,
- aspect:1.6,siteR:5,siteI:0.5,arrive:4,siteShare:0.2,grow:6,stalk:20,stalkT:20,spread:12,slugmax:300,nomap:0,photo:0,bcast:0,gfit:0,lmode:0,lsd:0.1,ltau:20,lw:0,deafnb:0,listen:1,wmove:2,wlisten:1.5,deaf:0.3,htau:2,speed:3,
+ aspect:1.6,siteR:5,siteI:0.5,arrive:4,siteShare:0.2,grow:6,stalk:20,stalkT:20,spread:12,slugmax:300,nomap:0,photo:0,bcast:0,gfit:0,gperm:0,gind:0,lgain:1,lmode:0,lsd:0.1,ltau:20,lw:0,deafnb:0,listen:1,wmove:2,wlisten:1.5,deaf:0.3,htau:2,speed:3,
  v:1.6,coh:0.35,mmax:4,d1:1,dbrk:2.5,kdef:0.4,leash:0.4,asym:2,tail:5,lag:0.85,settle:3,gap:3,front:0.72,push:0.5,brake:0.25,noise:0.04};
 const defs=[
  ['n','Robots',10,120,1,'Changing this restarts.',1],
@@ -357,7 +360,7 @@ document.getElementById('legend').innerHTML=Object.keys(LED).map(k=>`<span><i cl
 document.getElementById('stages').innerHTML=STG.map((s,i)=>`<div class="stg" id="sg${i}" style="--c:${LED[s[2]]}"><b><i class="sw"></i>${i+1}. ${s[1]}</b><span class="lbl">${s[3]}</span></div>`).join('');
 
 let BRAIN=makeBrain();
-const BRAIN_P=['arrive','asym','chemo','coh','d1','dbrk','delay','front','gap','grow','h0','hcomp','htau','kdef','lag','leash','maphz','mhz','mmax','nmin','odo','pace','push','refr','relay','resolve','rotw','settle','settleT','siteI','skin','slugmax','spread','stalk','stalkT','sweeps','tail','ttl','v','wv','nomap','listen','wmove','wlisten','siteShare','photo','bcast','gfit'];
+const BRAIN_P=['arrive','asym','chemo','coh','d1','dbrk','delay','front','gap','grow','h0','hcomp','htau','kdef','lag','leash','maphz','mhz','mmax','nmin','odo','pace','push','refr','relay','resolve','rotw','settle','settleT','siteI','skin','slugmax','spread','stalk','stalkT','sweeps','tail','ttl','v','wv','nomap','listen','wmove','wlisten','siteShare','photo','bcast','gfit','gperm','gind'];
 let U=[],AW=72,AH=60,t=0,env={foods:[],lamp:{x:0,y:0},empty:0},sel=-1,trueComp=[],clicks=[];
 const opt={run:true,oracle:false,sound:true,rings:false};
 const gauss=()=>{let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(TAU*v)};
@@ -394,7 +397,7 @@ function observe(u,dt,memC){
  // lmode 1 (dim lamp): a single photodiode, no bearing; saturates inside the lit disc, otherwise a shallow 8-level gradient
  // across the arena plus a per-robot offset that drifts (time constant ltau) and optional white noise lw
  if(P.lmode===1){u.lo+=-u.lo*dt/P.ltau+P.lsd*Math.sqrt(2*dt/P.ltau)*gauss();
-  const I=ld<P.siteR?1:Math.round(Math.max(0,Math.min(0.75,0.75*(1-ld/AW)+u.lo+gauss()*P.lw))*8)/8;
+  const I=ld<P.siteR?1:Math.round(Math.max(0,Math.min(0.75,P.lgain*0.75*(1-ld/AW)+u.lo+gauss()*P.lw))*8)/8;
   var lightD={dir:null,I}}
  const light=P.lmode===1?lightD:ld>P.lrange?null:{dir:wrap(Math.atan2(L.y-u.y,L.x-u.x)+u.yb+gauss()*P.ln*DEG),I:Math.round(Math.min(1,Math.max(0,(1/(1+(ld/P.siteR)**4))*(1+gauss()*0.03)))*8)/8};
  const o={dt:dt*(1+u.skew),touch,contacts,heading:h,inbox:u.inbox,pulse,food:{here,smell},light};
@@ -421,6 +424,8 @@ function step(dt){
  else if(opt.oracle==='posc'){memC=new Map();const cc=components();U.forEach((u,i)=>{if(u.m.stage!==2)return;let x=0,y=0,k=0,K=0;for(const id of u.m.map.keys()){const o=U[id];if(!o)continue;K++;if(cc.c[id]!==cc.c[i])continue;x+=o.x;y+=o.y;k++}if(k)memC.set(i,{x:x/k,y:y/k,k:K})})}
  else if(opt.oracle==='win'){memC=new Map();const cc=components(),by=new Map();U.forEach((u,i)=>{let l=by.get(cc.c[i]);if(!l)by.set(cc.c[i],l=[]);l.push(i)});
   U.forEach((u,i)=>{for(const j of by.get(cc.c[i]))u.win.set(j,t);if(u.m.stage!==2)return;let x=0,y=0,k=0;for(const [j,tt] of u.win){if(t-tt>P.ttl){u.win.delete(j);continue}x+=U[j].x;y+=U[j].y;k++}if(k)memC.set(i,{x:x/k,y:y/k,k})})}
+ else if(opt.oracle==='lp'){memC=new Map();const cc=components(),acc=new Map();U.forEach((u,i)=>{const k=cc.c[i];let a=acc.get(k);if(!a)acc.set(k,a={x:0,y:0,k:0});a.x+=u.x;a.y+=u.y;a.k++});
+  U.forEach((u,i)=>{if(u.m.stage!==2){u.lpc=null;return}const a=acc.get(cc.c[i]),x=a.x/a.k,y=a.y/a.k,w=Math.min(1,dt/P.ttl);u.lpc=u.lpc?{x:u.lpc.x+(x-u.lpc.x)*w,y:u.lpc.y+(y-u.lpc.y)*w,k:a.k}:{x,y,k:a.k};memC.set(i,u.lpc)})}
  else if(opt.oracle==='pos'){memC=new Map();U.forEach((u,i)=>{if(u.m.stage!==2)return;let x=0,y=0,k=0;for(const id of u.m.map.keys()){const o=U[id];if(o){x+=o.x;y+=o.y;k++}}if(k)memC.set(i,{x:x/k,y:y/k,k})})}
  else if(opt.oracle&&opt.oracle!=='slug'){memC=new Map();const cc=components();const acc=new Map();U.forEach((u,i)=>{const k=cc.c[i];let a=acc.get(k);if(!a)acc.set(k,a={x:0,y:0,k:0});a.x+=u.x;a.y+=u.y;a.k++});
   U.forEach((u,i)=>{if(u.m.stage===2){const a=acc.get(cc.c[i]);memC.set(i,{x:a.x/a.k,y:a.y/a.k,k:a.k})}})}
