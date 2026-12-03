@@ -13,36 +13,37 @@
 ## Score vector per iteration
 
 <!-- SCORES:BEGIN -->
-| ID | Criterion | it 00 | it 01 | it 02 |
-| --- | --- | ---: | ---: | ---: |
-| A1 | Claims match evidence | 5 | 6 | 7 |
-| A2 | Statistical and experimental rigor | 5 | 7 | 6 |
-| R1 | Robustness to hostile probing | 5 | 4 | 4 |
-| R2 | Novelty and positioning | 4 | 5 | 5 |
-| C1 | Significance of the contribution | 6 | 6 | 6 |
-| C2 | Clarity and narrative | 6 | 7 | 6 |
-| B1 | Hardware realism of the model | 5 | 6 | 6 |
-| B2 | Path to a physical build | 6 | 5 | 5 |
-| N1 | Mechanistic fidelity | 7 | 7 | 7 |
-| N2 | Biology used for function | 5 | 5 | 6 |
-| P1 | Verified soundness | 4 | 6 | 7 |
-| P2 | Reproducibility and hand-off | 8 | 7 | 8 |
-| **Σ/12** | **Roll-up** | **5.50** | **5.92** | **6.08** |
-| Δ | Change from previous | — | +0.42 | +0.17 |
-| rec | Advisor | Major | Major | Major |
-| rec | Reviewer 2 | Reject | Reject | Reject |
-| rec | Champion | Major | Minor | Minor |
-| rec | Builder | Major | Major | Major |
-| rec | Naturalist | Major | Major | Major |
-| rec | Postdoc | Major | Major | Major |
-| bar | Frontiers in Robotics and AI (perspective) | no | no | no |
-| bar | ANTS / DARS (full paper) | no | no | no |
+| ID | Criterion | it 00 | it 01 | it 02 | it 03 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A1 | Claims match evidence | 5 | 6 | 7 | 6 |
+| A2 | Statistical and experimental rigor | 5 | 7 | 6 | 7 |
+| R1 | Robustness to hostile probing | 5 | 4 | 4 | 5 |
+| R2 | Novelty and positioning | 4 | 5 | 5 | 5 |
+| C1 | Significance of the contribution | 6 | 6 | 6 | 6 |
+| C2 | Clarity and narrative | 6 | 7 | 6 | 6 |
+| B1 | Hardware realism of the model | 5 | 6 | 6 | 6 |
+| B2 | Path to a physical build | 6 | 5 | 5 | 5 |
+| N1 | Mechanistic fidelity | 7 | 7 | 7 | 7 |
+| N2 | Biology used for function | 5 | 5 | 6 | 7 |
+| P1 | Verified soundness | 4 | 6 | 7 | 6 |
+| P2 | Reproducibility and hand-off | 8 | 7 | 8 | 8 |
+| **Σ/12** | **Roll-up** | **5.50** | **5.92** | **6.08** | **6.17** |
+| Δ | Change from previous | — | +0.42 | +0.17 | +0.08 |
+| rec | Advisor | Major | Major | Major | Major |
+| rec | Reviewer 2 | Reject | Reject | Reject | Reject |
+| rec | Champion | Major | Minor | Minor | Minor |
+| rec | Builder | Major | Major | Major | Major |
+| rec | Naturalist | Major | Major | Major | Minor |
+| rec | Postdoc | Major | Major | Major | Major |
+| bar | Frontiers in Robotics and AI (perspective) | no | no | no | no |
+| bar | ANTS / DARS (full paper) | no | no | no | no |
 
 ### What each iteration changed
 
 - **Iteration 00.** Baseline: slugbot v2 imported unchanged from slugbot_redux. Caveat: the reviewers' snapshot still contained site/review.html with the v2 reviews, so they were not fully blind to them. Scorecard: [`reviews/iter_00/SCORECARD.md`](reviews/iter_00/SCORECARD.md).
 - **Iteration 01.** First revision: paired controls, touch-only arm, exact-position oracle, deaf-while-driving hearing, refit scaling law Cost: 5 reviewers + postdoc, ~0.8M subagent tokens, ~1.5 h wall; sweeps ~3 h on 4 cores. Scorecard: [`reviews/iter_01/SCORECARD.md`](reviews/iter_01/SCORECARD.md).
 - **Iteration 02.** Phototaxis baseline, pre-registered dim lamp, broadcast radio, mechanism/biology ablations, equivalence margins Cost: 5 reviewers + postdoc, ~0.9M subagent tokens; ~920 life-cycle runs (~2.5 h on 4 cores, three container restarts). Scorecard: [`reviews/iter_02/SCORECARD.md`](reviews/iter_02/SCORECARD.md).
+- **Iteration 03.** Truth-pass items missed; held-out seeds, dim controls, mechanism retraction landed. Postdoc B1 7->6 (no lamp occlusion, turning not deafening). Cost: 5 reviewers + postdoc; ~1100 sim runs incl. held-out and dim controls. Scorecard: [`reviews/iter_03/SCORECARD.md`](reviews/iter_03/SCORECARD.md).
 <!-- SCORES:END -->
 
 ## Before this project (context only, not comparable)
