@@ -43,7 +43,7 @@ The brain may read only these fields of `obs` (and its own memory, the parameter
 | `pulse` | Two candidate bearings (front/back ambiguity) of the nearest click within `hear` | Bearing noise `bnoise`; `null` while the robot moves faster than `deaf` |
 | `food` | `{here, smell}`: on food, and a bearing to food within `smell` | Bearing noise |
 | `light` | `{dir, I}`: lamp bearing and intensity; `null` beyond `lrange`. With `lmode` 1 (dim lamp) `dir` is `null` and `I` is a shallow 8-level gradient | `ln`; intensity saturating, quantized to 8 levels; `lmode` 1: drifting per-robot offset `lsd`/`ltau`, white noise `lw` |
-| `oracle` | Only when an oracle is on: `{com, n}`. Modes: `'pos'` exact positions of the robots in the robot's own map; `'posf'` the same refreshed at `maphz`; `'posc'` only map members in the robot's touching component; `true` touching component; `'win'` touching component remembered for `ttl`; `'slug'` v2 slug-robots-only | For comparison |
+| `oracle` | Only when an oracle is on: `{com, n}`. Modes: `'lp'` touching component with its COM low-pass filtered over `ttl`; `'pos'` exact positions of the robots in the robot's own map; `'posf'` the same refreshed at `maphz`; `'posc'` only map members in the robot's touching component; `true` touching component; `'win'` touching component remembered for `ttl`; `'slug'` v2 slug-robots-only | For comparison |
 
 The brain gets `P` as a frozen whitelist (`BRAIN_P` in the sim) without `n` or any world setting. Robots do not know N, their position, the arena, the food or lamp position, or a global time. Odometry is the brain integrating its own commands with encoder noise `odo`. If you add a sense, add it to `observe()`, to this table, to the table in the sim page and in the paper, and to `ALLOWED_OBS` in `test_contract.mjs`.
 
@@ -80,7 +80,7 @@ These match Sec. 9 of the paper.
 1. **A task the collective must win.** On both lamps (bright with bearing, dim without) a lone robot culminates more of the swarm than the slug (Sec. 7 and 7.1 of the paper). Pick a task before running it: a gradient too weak for one robot even over time, a goal one robot cannot reach (pushing, crossing a gap), or a site behind clutter. Add a BEECLUST baseline.
 2. **Hearing, pairing and airtime on hardware.** Can a stopped robot hear a click next to running neighbors? What pairing error does radio contact pairing reach on persistent contacts? Can ESP-NOW carry 1 Hz broadcasts of unsent entries (about 11 bytes/s per robot in the sim)?
 3. **Bench numbers.** Force-vs-ADC per sector, 1,000-bump drift, and mecanum pushability; set `skin`, `tnoise`, `tthr` and `brake` from them.
-4. **Why exact positions do not help.** Freshness is ruled out (`oracleposf`). Try a low-pass filter on the oracle COM.
+4. **Remembered membership or a smoothed center?** On held-out seeds exact positions match own maps; a memoryless contact body with a low-pass-filtered COM (`oraclelp`) works as well as one remembered for `ttl` (`oraclewin`). Design a test that separates them.
 5. **Recruitment and fragmentation.** The first culminating body is about a quarter of the swarm, and several pacemakers make several slugs. Can a faster center win reliably, and can a signalling slug tip keep recruiting?
 6. **Separate hop count from N** in the scaling law, with bodies that stay elongated (a corridor arena).
 7. **Rumor robustness.** Accept stage changes only from robots touched recently, or from a quorum.

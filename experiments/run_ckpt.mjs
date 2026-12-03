@@ -30,7 +30,7 @@ if (process.argv[2] === '--worker') {
   const ji = process.argv.indexOf('--jobs'), NJ = ji > 0 ? +process.argv[ji + 1] : os.cpus().length;
   const cfile = path.join(here, 'results', `.ckpt_${ck}.jsonl`);
   const done = new Set(fs.existsSync(cfile) ? fs.readFileSync(cfile, 'utf8').trim().split('\n').filter(Boolean).map((l) => key(JSON.parse(l))) : []);
-  const seeds = +nseed === 20 ? SEEDS20 : SEEDS;
+  const seeds = nseed === 'H' ? SEEDS20.slice(10) : +nseed === 20 ? SEEDS20 : SEEDS; // H: the held-out seeds 121-220 only
   const list = ns.split(',').map(Number).flatMap((n) => cs.split(',').flatMap((cond) => seeds.map((seed) => ({ n, seed, cond })))).filter((s) => !done.has(key(s)));
   console.log(ck, 'to run:', list.length, 'already done:', done.size);
   let next = 0, fin = 0;

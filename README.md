@@ -11,6 +11,16 @@ This repository is **perspective v3**: an idea, four runnable simulations, the s
 - **Project site:** https://corellialab.github.io/slugbot_recursive/
 - **Paper:** `paper/slugbot-perspective.pdf` (LaTeX source in `paper/`)
 
+## What changed in iteration 03
+
+Iteration 03 answers the review of iteration 02 (`reviews/iter_02/`); see [`reviews/RESPONSE.md`](reviews/RESPONSE.md) and the pre-registration [`experiments/PREREG_iter03.md`](experiments/PREREG_iter03.md).
+
+- **Held-out seeds** (121–220, declared before running): own maps still beat touch-only steering by 33 points, and the exact-position oracle now matches own maps, so the earlier 5-point gap was a seed artifact.
+- **Mechanism, corrected:** a memoryless contact body with a low-pass-filtered center works as well as a remembered one. The maps supply a center that does not jump when contacts flicker; we can't yet say whether memory or smoothing is the active part.
+- **Dim lamp, controls that can fail:** pooling light readings across the map beats each robot following its own gradient (52% vs 29%) and shuffled readings (12%). A lone robot still wins (79%) at every gradient steepness tried.
+- **Buildable radio at every size** costs 4–9 points and is equivalent within 10 points only at N = 50. **Everything at once** costs about 20 points; maps keep their lead over touch alone.
+- A table of every pre-registered prediction and its verdict, t-based CIs, realized stalk share (7%), a richer feeding test, and three more checked references.
+
 ## What changed in iteration 02
 
 Iteration 02 answers the review of iteration 01 (`reviews/iter_01/`); point-by-point answers are in [`reviews/RESPONSE.md`](reviews/RESPONSE.md), and the hypotheses were written down before the runs in [`experiments/PREREG_iter02.md`](experiments/PREREG_iter02.md). All numbers below are generated (`paper/generated/numbers.tex`).

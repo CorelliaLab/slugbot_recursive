@@ -35,6 +35,14 @@ plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "axes.edgecol
                      "axes.titlesize": 9.5, "axes.titlecolor": INK, "legend.frameon": False, "savefig.dpi": 220})
 
 T95 = {2: 12.71, 3: 4.30, 4: 3.18, 5: 2.78, 6: 2.57, 7: 2.45, 8: 2.36, 9: 2.31, 10: 2.26}
+
+
+def tq(n, z=1.959964):
+    """Two-sided t quantile for a mean of n values (df = n - 1): exact table for n <= 10, Cornish-Fisher beyond (error < 0.002)."""
+    if z == 1.959964 and n in T95:
+        return T95[n]
+    v = n - 1
+    return z + (z ** 3 + z) / (4 * v) + (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * v ** 2) + (3 * z ** 7 + 19 * z ** 5 + 17 * z ** 3 - 15 * z) / (384 * v ** 3)
 NUM = {}  # macro name -> text
 DROPPED = []  # knee cells with no crossing (logged, not silent)
 SKIPPED = []  # parts of a full run that could not be made
@@ -59,7 +67,7 @@ def sd(a):
 
 def ci(a):
     a = [x for x in a if x is not None]
-    return T95.get(len(a), 1.96) * sd(a) / math.sqrt(len(a)) if len(a) > 1 else 0.0
+    return tq(len(a)) * sd(a) / math.sqrt(len(a)) if len(a) > 1 else 0.0
 
 
 def agg(rows, key, by, err=ci):
@@ -488,13 +496,16 @@ MARGIN = 0.10  # equivalence margin on culminated share (pre-registered)
 
 def equiv(d):
     """Paired 90% CI of the mean difference; equivalent if it lies inside +-MARGIN (two one-sided tests at 5%)."""
-    m = mean(d); h = T90.get(len(d), 1.66) * sd(d) / math.sqrt(len(d))
+    m = mean(d); h = tq(len(d), 1.644854) * sd(d) / math.sqrt(len(d))
     return m - h, m + h, (m - h > -MARGIN and m + h < MARGIN)
 
 
 def tab_robust():
-    rows = load("cycle_robust")
-    sizes = sorted({r["n"] for r in rows})
+    allrows = load("cycle_robust")
+    rows = [r for r in allrows if r["n"] in (20, 50)]
+    sizes = [20, 50]
+    num("robSeeds", str(len({r["seed"] for r in rows})))
+    assert all(len([r for r in rows if r["cond"] == c and r["n"] == n]) == len({r["seed"] for r in rows}) for c, _ in ROBUST for n in sizes), "tab_robust: a row has a different number of seeds than robSeeds"
     out = [r"\begin{tabular}{@{}l " + "r r r " * len(sizes) + "@{}}", r"\toprule",
            " & " + " & ".join(f"\\multicolumn{{3}}{{c}}{{$N={n}$}}" for n in sizes) + r" \\",
            "".join(f"\\cmidrule(lr){{{2 + 3 * i}-{4 + 3 * i}}}" for i in range(len(sizes))),
@@ -539,13 +550,76 @@ def tab_robust():
         num("bytesDefFifty", mean(bd), "{:.0f}"); num("kbitDefFifty", mean(bd) * 50 * 8 / 1000, "{:.0f}")
 
 
+def tab_radio():
+    """Buildable radio at every size; every hardware stress at once, for own maps and touch-only; mechanism contrasts under broadcast."""
+    rows = load("cycle_robust")
+    out = [r"\begin{tabular}{@{}l r r r r@{}}", r"\toprule", r"Comparison (20 seeds each) & $N$ & Culminated & $\Delta$ paired (95\% CI) & 90\% CI within $\pm$10? \\", r"\midrule"]
+    def line(lab, a, b, n, nm):
+        sub = [r for r in rows if r["n"] == n]
+        d = [y - x for x, y in paired(sub, a, b, lambda r: r["culminatedFrac"])]
+        if not d:
+            return
+        lo, hi, eq = equiv(d)
+        cb = mean([r["culminatedFrac"] for r in sub if r["cond"] == b])
+        out.append(f"{lab} & {n} & {100*cb:.0f}\\% & {100*mean(d):+.1f} ({100*(mean(d)-ci(d)):+.1f} to {100*(mean(d)+ci(d)):+.1f}) & {'yes' if eq else 'no'} ({100*lo:+.0f} to {100*hi:+.0f}) \\\\")
+        num(f"{nm}{sz_name(n)}D", 100 * mean(d), "{:+.1f}"); num(f"{nm}{sz_name(n)}Lo", 100 * (mean(d) - ci(d)), "{:+.1f}"); num(f"{nm}{sz_name(n)}Hi", 100 * (mean(d) + ci(d)), "{:+.1f}")
+        num(f"{nm}{sz_name(n)}Cul", 100 * cb, "{:.0f}"); num(f"{nm}{sz_name(n)}Eq", "yes" if eq else "no")
+        num(f"{nm}{sz_name(n)}EqLo", 100 * lo, "{:+.0f}"); num(f"{nm}{sz_name(n)}EqHi", 100 * hi, "{:+.0f}")
+    for n in (20, 35, 50, 80):
+        line("1 Hz broadcast vs.\\ 5 Hz default", "default", "bcast", n, "radio")
+    num("radioEqList", ", ".join(str(n) for n in (20, 35, 50, 80) if NUM.get(f"radio{sz_name(n)}Eq") == "yes") or "none")
+    out.append(r"\midrule")
+    for n in (20, 50):
+        line("All stresses at once vs.\\ default", "default", "combo", n, "combo")
+        line("All stresses: touch-only vs.\\ own maps", "combo", "combonomap", n, "comboNoMap")
+    out.append(r"\midrule")
+    for b, lab, nm in (("bcastpos", "exact positions", "bcPos"), ("bcastwin", "touching body, remembered", "bcWin"), ("bcastposc", "positions of members in contact", "bcPosC"), ("bcastnomap", "touch-only steering", "bcNoMap")):
+        line("Broadcast: " + lab + " vs.\\ own maps", "bcast", b, 50, nm)
+    out += [r"\bottomrule", r"\end{tabular}"]
+    (GEN / "tab_radio.tex").write_text("\n".join(out) + "\n")
+    bs = [r["bytesSlug"] for r in rows if r["cond"] == "bcast" and r["n"] == 50 and r.get("bytesSlug") is not None]
+    if bs:
+        num("bytesBcastSlugFifty", mean(bs), "{:.0f}")
+    bd = [r["bytesSlug"] for r in rows if r["cond"] == "default" and r["n"] == 50 and r.get("bytesSlug") is not None]
+    if bd:
+        num("bytesDefSlugFifty", mean(bd), "{:.0f}")
+
+
+HELD = [("default", "Own maps"), ("oraclepos", "Exact positions"), ("oraclewin", "Touching body, remembered for $T$"), ("nomap", "Touch-only steering")]
+
+
+def tab_held():
+    """Held-out seeds 121-220 (declared before running): do the main contrasts replicate?"""
+    rows = load("cycle_held")
+    out = [r"\begin{tabular}{@{}l r r r r@{}}", r"\toprule", r"Condition (seeds 121--220, 40 runs) & Success & Culminated & $\Delta$ vs.\ own maps (95\% CI) & Original seeds \\", r"\midrule"]
+    orig = load("cycle_outcomes") + load("cycle_mech")
+    for cond, lab in HELD:
+        sub = [r for r in rows if r["cond"] == cond]
+        k = sum(1 for r in sub if r["success"])
+        cells = [f"{k}/{len(sub)}", f"{100*mean([r['culminatedFrac'] for r in sub]):.0f}\\%"]
+        nm = {"default": "Own", "oraclepos": "Pos", "oraclewin": "Win", "nomap": "NoMap"}[cond]
+        num(f"held{nm}Cul", 100 * mean([r["culminatedFrac"] for r in sub]), "{:.0f}"); num(f"held{nm}Succ", str(k)); num(f"held{nm}Runs", str(len(sub)))
+        if cond == "default":
+            cells += ["--", "--"]
+        else:
+            d = [y - x for x, y in paired(rows, "default", cond, lambda r: r["culminatedFrac"])]
+            do = [y - x for x, y in paired(orig, "default", cond, lambda r: r["culminatedFrac"])]
+            cells += [f"{100*mean(d):+.1f} ({100*(mean(d)-ci(d)):+.1f} to {100*(mean(d)+ci(d)):+.1f})", f"{100*mean(do):+.1f}"]
+            num(f"held{nm}D", 100 * mean(d), "{:+.1f}"); num(f"held{nm}DLo", 100 * (mean(d) - ci(d)), "{:+.1f}"); num(f"held{nm}DHi", 100 * (mean(d) + ci(d)), "{:+.1f}")
+        out.append(lab + " & " + " & ".join(cells) + r" \\")
+    out += [r"\bottomrule", r"\end{tabular}"]
+    (GEN / "tab_held.tex").write_text("\n".join(out) + "\n")
+    sf = [r["stalkFrac"] for r in rows if r["cond"] == "default" and r.get("stalkFrac") is not None]
+    num("stalkMean", 100 * mean(sf), "{:.0f}"); num("stalkZero", 100 * sum(1 for x in sf if x == 0) / len(sf), "{:.0f}")
+
+
 def sz_name(n):
     return {20: "Twenty", 35: "ThirtyFive", 50: "Fifty", 80: "Eighty"}.get(n, str(n))
 
 
 MECH = [("ttl1", "Entry lifetime 1 s"), ("ttl2", "Entry lifetime 2 s"), ("ttl8", "Entry lifetime 8 s"),
         ("oracleposf", "Exact positions, refreshed at 4 Hz"), ("oracleposc", "Exact positions, map members in contact only"),
-        ("oraclewin", "Touching body, remembered for $T$"), ("refr0", "Refractory 0 s"), ("refr1", "Refractory 1 s"), ("food", "Start with food")]
+        ("oraclewin", "Touching body, remembered for $T$"), ("oraclelp", "Touching body, no memory, COM low-pass ($\\tau = T$)"), ("refr0", "Refractory 0 s"), ("refr1", "Refractory 1 s"), ("food", "Start with food (3 patches)"), ("feed", "Start with food (6 patches, 4$\\times$ longer)")]
 
 
 def tab_mech():
@@ -553,8 +627,8 @@ def tab_mech():
     rows = load("cycle_mech") + [r for r in load("cycle_outcomes") if r["cond"] in ("default", "oraclepos", "oracle")]
     out = [r"\begin{tabular}{@{}l r r r r r@{}}", r"\toprule",
            r"Condition (40 runs) & Success & Culminated & $\Delta$ culminated vs.\ own maps (95\% CI) & McNemar own:other & First body \\", r"\midrule"]
-    names = {"ttl1": "TtlOne", "ttl2": "TtlTwo", "ttl8": "TtlEight", "oracleposf": "PosF", "oracleposc": "PosC", "oraclewin": "Win", "refr0": "RefrZero", "refr1": "RefrOne", "food": "Food"}
-    for cond, lab in [("default", "Own maps (entry lifetime 4 s, refractory 4 s)")] + MECH[:6] + [("SEP", "")] + MECH[6:]:
+    names = {"ttl1": "TtlOne", "ttl2": "TtlTwo", "ttl8": "TtlEight", "oracleposf": "PosF", "oracleposc": "PosC", "oraclewin": "Win", "refr0": "RefrZero", "refr1": "RefrOne", "food": "Food", "oraclelp": "Lp", "feed": "Feed"}
+    for cond, lab in [("default", "Own maps (entry lifetime 4 s, refractory 4 s)")] + MECH[:7] + [("SEP", "")] + MECH[7:]:
         if cond == "SEP":
             out.append(r"\midrule"); continue
         sub = [r for r in rows if r["cond"] == cond]
@@ -576,16 +650,21 @@ def tab_mech():
             num(f"mech{nm}Body", 100 * mean([r["bodyFrac"] for r in sub]), "{:.0f}")
             ts = [r["tSlug"] for r in sub if r["tSlug"] is not None]
             num(f"mech{nm}TSlug", mean(ts), "{:.0f}")
+            tp = [r["tPace"] for r in sub if r["tPace"] is not None]
+            num(f"mech{nm}TPace", mean(tp), "{:.0f}")
         cells.append(f"{100*mean([r['bodyFrac'] for r in sub]):.0f}\\%")
         out.append(lab + " & " + " & ".join(cells) + r" \\")
     ts = [r["tSlug"] for r in rows if r["cond"] == "default" and r["tSlug"] is not None]
     num("mechOwnTSlug", mean(ts), "{:.0f}")
+    num("mechOwnTPace", mean([r["tPace"] for r in rows if r["cond"] == "default" and r["tPace"] is not None]), "{:.0f}")
     out += [r"\bottomrule", r"\end{tabular}"]
     (GEN / "tab_mech.tex").write_text("\n".join(out) + "\n")
 
 
-DIM = [("dim", "Own maps + light fit across the map"), ("dimnofit", "Own maps, no light fit"), ("dimphoto", "Lone run-and-tumble, no relay"), ("dimnomap", "Touch only, no map"),
-       ("dimw", "White noise: own maps + fit"), ("dimwphoto", "White noise: lone run-and-tumble")]
+DIM = [("dim", "Own maps + light fit across the map"), ("dimind", "Own maps, each robot on its own temporal gradient"), ("dimperm", "Own maps + fit to shuffled levels"),
+       ("dimnofit", "Own maps, random fixed heading"), ("dimphoto", "Lone run-and-tumble, no relay"), ("dimnomap", "Touch-only steering"),
+       ("dimlo", "Half gradient: own maps + fit"), ("dimindlo", "Half gradient: own temporal gradient"), ("dimphotolo", "Half gradient: lone run-and-tumble"),
+       ("dimhi", "Double gradient: own maps + fit"), ("dimindhi", "Double gradient: own temporal gradient"), ("dimphotohi", "Double gradient: lone run-and-tumble")]
 
 
 def tab_dim():
@@ -595,7 +674,9 @@ def tab_dim():
            " & " + " & ".join(f"\\multicolumn{{2}}{{c}}{{$N={n}$}}" for n in sizes) + r" & \\",
            "".join(f"\\cmidrule(lr){{{2 + 2 * i}-{3 + 2 * i}}}" for i in range(len(sizes))),
            "Arm & " + " & ".join(["Success", "Culm."] * len(sizes)) + r" & $\Delta$ culm.\ vs.\ first row (95\% CI) \\", r"\midrule"]
-    names = {"dim": "Fit", "dimnofit": "NoFit", "dimphoto": "Photo", "dimnomap": "NoMap", "dimw": "WFit", "dimwphoto": "WPhoto"}
+    names = {"dim": "Fit", "dimnofit": "NoFit", "dimphoto": "Photo", "dimnomap": "NoMap", "dimind": "Ind", "dimperm": "Perm",
+             "dimlo": "LoFit", "dimindlo": "LoInd", "dimphotolo": "LoPhoto", "dimhi": "HiFit", "dimindhi": "HiInd", "dimphotohi": "HiPhoto"}
+    rows = [r for r in rows if r["cond"] in names]
     for cond, lab in DIM:
         cells = []
         for n in sizes:
@@ -605,7 +686,7 @@ def tab_dim():
         nm = names[cond]
         num(f"dim{nm}Cul", 100 * mean([r["culminatedFrac"] for r in sub]), "{:.0f}"); num(f"dim{nm}Succ", str(sum(1 for r in sub if r["success"])))
         num(f"dim{nm}Runs", str(len(sub)))
-        ref = "dimw" if cond == "dimwphoto" else "dim"
+        ref = {"lo": "dimlo", "hi": "dimhi"}.get(cond[-2:], "dim") if cond not in ("dimphoto",) else "dim"
         if cond in (ref,):
             cells.append("--")
         else:
@@ -613,9 +694,12 @@ def tab_dim():
             cells.append(f"{100*mean(d):+.1f} ({100*(mean(d)-ci(d)):+.1f} to {100*(mean(d)+ci(d)):+.1f})")
             num(f"dim{nm}D", 100 * mean(d), "{:+.1f}"); num(f"dim{nm}DLo", 100 * (mean(d) - ci(d)), "{:+.1f}"); num(f"dim{nm}DHi", 100 * (mean(d) + ci(d)), "{:+.1f}")
         out.append(lab + " & " + " & ".join(cells) + r" \\")
+        if cond in ("dimnomap", "dimphotolo"):
+            out.append(r"\midrule")
     out += [r"\bottomrule", r"\end{tabular}"]
     (GEN / "tab_dim.tex").write_text("\n".join(out) + "\n")
-    num("robSeeds", str(len({r["seed"] for r in rows})))
+    num("dimSeeds", str(len({r["seed"] for r in rows})))
+    assert all(len([r for r in rows if r["cond"] == c and r["n"] == n]) == len({r["seed"] for r in rows}) for c, _ in DIM for n in sizes), "tab_dim: a row has a different number of seeds"
 
 
 def wilson(k, n, z=1.96):
@@ -752,7 +836,7 @@ if __name__ == "__main__":
     import sys
     want = set(sys.argv[1:])
     for name, f in [("slug", fig_slug), ("slug4", tab_slug4), ("maps", fig_maps), ("scaling", fig_scaling), ("cycle", fig_cycle), ("robust", tab_robust),
-                    ("mech", tab_mech), ("dim", tab_dim),
+                    ("mech", tab_mech), ("dim", tab_dim), ("radio", tab_radio), ("held", tab_held),
                     ("teaser", fig_teaser), ("waves", fig_waves), ("snap", fig_mapsnap)]:
         if not want or name in want:
             try:
